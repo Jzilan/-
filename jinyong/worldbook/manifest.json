@@ -1,0 +1,77 @@
+{
+  "name": "金庸十五部 MVU",
+  "version": "1.1.7",
+  "count": 1975,
+  "parts": [
+    {
+      "file": "part-01.json",
+      "count": 97,
+      "sha256": "b720ecc065bc6dd9d770719c0d713a90310d6d824b088c1f22ff73c13964bbca"
+    },
+    {
+      "file": "part-02.json",
+      "count": 72,
+      "sha256": "ccecd99d3446acfe8b2247450615d60c4c8a76f7e1784dcd55fd81ef7f74f56c"
+    },
+    {
+      "file": "part-03.json",
+      "count": 96,
+      "sha256": "14a11638d28a3954d48f94666ed54d8e5d018f3477ad7e50465f477665e8062a"
+    },
+    {
+      "file": "part-04.json",
+      "count": 96,
+      "sha256": "9a1cd4f475f3511089f1ed2e8e4245a4f1d9f5f6c6b8e6e39599b1ad218c32c9"
+    },
+    {
+      "file": "part-05.json",
+      "count": 108,
+      "sha256": "4d57f47f853486e846fc3b32d560a69db0d2915c5edf1146b9203c17f9e5fab7"
+    },
+    {
+      "file": "part-06.json",
+      "count": 89,
+      "sha256": "37510082f8f0bb26a0082d495f8099377823e0623f75f4f2112fddda173f6670"
+    },
+    {
+      "file": "part-07.json",
+      "count": 110,
+      "sha256": "4f636f5875211ec648c698fec16994b4763fefbf6c330295e1eb58b5a737f6bb"
+    },
+    {
+      "file": "part-08.json",
+      "count": 121,
+      "sha256": "dd01f35d426c8867a57f96de2a47263ac8a05fa0a0c835ab86b5e0c9ffdde1e2"
+    },
+    {
+      "file": "part-09.json",
+      "count": 145,
+      "sha256": "42dbea7a679b3cdb3085d8c8f8825336b0c5fbf6d6fd32fb8b6389d58ae26a3f"
+    },
+    {
+      "file": "part-10.json",
+      "count": 162,
+      "sha256": "64b51489f3bc05d4d39cfe93047dea7f63efe7369658be037ae2185c11f20db8"
+    },
+    {
+      "file": "part-11.json",
+      "count": 222,
+      "sha256": "364931a3fae36f36c52e7798b74541431246b16721d7ab50408fbdd8f90bf510"
+    },
+    {
+      "file": "part-12.json",
+      "count": 199,
+      "sha256": "e703ed2cf79deb988d6cbdc1de6fdf5c4731fd2f4cb881aae96fb9b5069dd096"
+    },
+    {
+      "file": "part-13.json",
+      "count": 322,
+      "sha256": "4f7f0b00194894318bf9f270331a4ffa9387c77e5fc480be13ab953c5a02b2de"
+    },
+    {
+      "file": "part-14.json",
+      "count": 136,
+      "sha256": "95f4fcb29e5b02497c694b968b98703d19f072e2eb8da9cd81edef0f27f7da41"
+    }
+  ]
+}
