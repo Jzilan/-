@@ -1,7 +1,7 @@
 {
   "format": 1,
   "product": "jinyong-jianghu",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "notes": [],
   "scripts": [
     {
@@ -36,7 +36,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "56a5becddbb6a2a4f5289dff009faaccca9e50c339ba4ca20993631834136e20"
+      "sha256": "0e7cb5031598707b42b755d6aab2ea6e706eba6cfc63d6899c2f72cf9a6fa325"
     },
     {
       "type": "script",
@@ -53,7 +53,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "abc51af22a89639c4e7238247061f3334de71e4a0fe3c61b733edb5efadcbefe"
+      "sha256": "4e82d7c751c9a06d50909582bc20772d680be2b4647f32c899d64c1100528361"
     },
     {
       "type": "script",
@@ -70,7 +70,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "fff5ad19c03fc0f3247c4983a3ecb0b51a868a6ca726139e93f0614fb792d123"
+      "sha256": "b7a2026d7288bb2e2eeacbf8ab6269bf24e230bfcc7f91f9d7ef35c06807a04c"
     },
     {
       "type": "script",
@@ -213,8 +213,8 @@
   ],
   "world": {
     "name": "金庸十五部 MVU",
-    "version": "1.2.1",
+    "version": "1.3.2",
     "count": 1978,
-    "sha256": "2274a3c4e28cfe5a35f4faf037b3fc6508106524018f14123a637a29ce58d5e0"
+    "sha256": "1ab4f702605a648e7f8885f03886535c451dfc65821828a0e1660801eee61a83"
   }
 }

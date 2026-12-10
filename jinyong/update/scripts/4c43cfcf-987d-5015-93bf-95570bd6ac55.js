@@ -73,13 +73,14 @@ function rank(value) {
   return k < 0 ? 20 : k;
 }
 function deferRank(ratings) {
-  const [strongest, second, , , , weakest] = ratings.map(value =>
-    typeof value === 'number' ? num(value, 0, 20) : rank(value)).sort((a, b) => a - b);
-  const tier = value => Math.floor(value / 3);
-  const gap = tier(weakest) - tier(second);
-  const penalty = gap <= 1 ? gap : (gap - 1) * 3;
-  const floor = Math.min(20, (tier(strongest) + 2) * 3 + 2);
-  return GRADES[Math.min(second + penalty, floor)];
+  if (!ratings.length) return GRADES[20];
+  const ordered = ratings.map(value => typeof value === 'number' ? num(value, 0, 20) : rank(value))
+    .sort((a, b) => a - b);
+  const [best, second] = ordered;
+  const tier = Math.floor(best / 3);
+  const base = best === second ? best : Math.min(best + 1, tier * 3 + 2);
+  const deepWeaknesses = ordered.filter(value => Math.floor(value / 3) - tier >= 4).length;
+  return GRADES[base + (deepWeaknesses >= 2 ? 3 : 0)];
 }
 function dateDay(value) {
   const parts = /^公元(前)?(\d{1,4})年(\d{2})月(\d{2})日$/.exec(str(value));
@@ -98,11 +99,21 @@ function date(value) {
   const d = dateDay(value);
   return d === null ? null : displayDay(d);
 }
-function gradeRows(src, learned = []) {
+const CANON_RATING_CORRECTIONS = [
+  ['张三丰', '原作档案 · 时期五·太极贯通期', '内功修为', '零阶中', '零阶上'],
+  ['独孤求败', '原作档案 · 时期二·草木无剑期', '兵刃暗毒', '零阶下', '零阶上'],
+];
+function confirmedRating(row) {
+  return GRADES.includes(row?.评级) && (row.评级 !== GRADES[20] || row.升阶依据 !== OPENING_RATING_PENDING);
+}
+function gradeRows(src, learned = [], identity = '') {
+  const correction = CANON_RATING_CORRECTIONS.find(([name, source, key, grade]) =>
+    identity === name && src[key]?.升阶依据 === source && src[key].评级 === grade);
   return Object.fromEntries(DIMS.map((key, i) => {
     const saved = src[key] ?? (key === '兵刃暗毒' ? src.兵刃暗器 : undefined);
     const input = obj(saved);
-    const index = rank(typeof saved === 'string' ? saved : input.评级);
+    const recorded = typeof saved === 'string' ? saved : input.评级;
+    const index = rank(correction && key === correction[2] ? correction[4] : recorded);
     const upcoming = GRADES[index - 1];
     const [types, practice] = TRAINING[i];
     const art = learned.find(art => art.功法名称 && types.includes(art.功法类型));
@@ -136,12 +147,15 @@ function wounds(src) {
   });
 }
 function combatRank(w, statuses, hp = w.气血) {
-  const base = DIMS.map(key => rank(w.六维武学评级[key].评级));
+  const rated = DIMS.map((key, index) => ({ row:w.六维武学评级[key], index }))
+    .filter(({row}) => confirmedRating(row));
+  const base = rated.map(({row}) => rank(row.评级));
   const injuries = w.伤势;
   const injuryGrades = { 轻伤: 0, 中伤: 1, 重伤: 2, 危重: 3 };
   const hpPenalty = hp === 0 ? 4 : hp <= 25 ? 2 : hp <= 50 ? 1 : 0;
   const qiPenalty = !w.内力上限 ? 0 : !w.内力 ? 3 : w.内力 * 4 <= w.内力上限 ? 1 : 0;
-  const effective = base.map((value, index) => {
+  const effective = base.map((value, i) => {
+    const {index} = rated[i];
     const hurt = Math.max(0, ...injuries.filter(x => !x.影响维度.length || x.影响维度.includes(DIMS[index]))
       .map(x => injuryGrades[x.程度]));
     const qi = [0, 2, 3].includes(index) ? qiPenalty : 0;
@@ -161,7 +175,7 @@ function fighter(raw, pendingHp = false) {
   const s = obj(a.武功);
   const learned = arts(a.功法);
   const w = {
-    六维武学评级: gradeRows(obj(s.六维武学评级), Object.values(learned)),
+    六维武学评级: gradeRows(obj(s.六维武学评级), Object.values(learned), a.原作身份 || a.姓名),
     气血: num(s.气血, 0, 100, 100), 内力: 0, 内力上限: num(s.内力上限, 0, MAX),
     伤势: wounds(s.伤势),
   };
@@ -356,6 +370,52 @@ function normalize(raw) {
   return s;
 }
 
+// 只更新当前存档中依赖评级的字段，保留玩家资料和历史楼层。
+function refreshSavedRanks(raw) {
+  if (!raw?.主角?.武功?.六维武学评级 || !raw.时空) return null;
+  const rated = normalize(raw);
+  const next = clone(raw);
+  let changed = false;
+  function set(target, key, value) {
+    if (target && JSON.stringify(target[key]) !== JSON.stringify(value)) {
+      target[key] = value;
+      changed = true;
+    }
+  }
+  function fighterRanks(saved, current) {
+    const martial = saved?.武功;
+    if (!martial || !current?.武功) return;
+    set(martial, '等阶', {...obj(martial.等阶), ...current.武功.等阶});
+    for (const [,source,key,oldGrade,newGrade] of CANON_RATING_CORRECTIONS) {
+      const row = martial.六维武学评级?.[key];
+      const corrected = current.武功.六维武学评级[key];
+      if (row?.升阶依据 === source && row.评级 === oldGrade && corrected.评级 === newGrade) {
+        set(row, '评级', newGrade);
+        if (!row.升级条件 || row.升级条件.startsWith('要升到')) set(row, '升级条件', corrected.升级条件);
+      }
+    }
+  }
+  fighterRanks(next.主角, rated.主角);
+  for (const [name, npc] of Object.entries(rated.人物)) {
+    fighterRanks(next.人物[name], npc);
+    set(next.人物[name], '档差', npc.档差);
+  }
+  for (const [name, opponent] of Object.entries(rated.战斗.对手)) {
+    const saved = next.战斗.对手[name];
+    fighterRanks(saved, opponent);
+    set(saved, '等阶', {...obj(saved.等阶), ...opponent.等阶});
+    set(saved, '档差', opponent.档差);
+  }
+  if (rated.门派) {
+    for (const [name, member] of Object.entries(rated.门派.门人)) {
+      if (member.档案) set(next.门派.门人?.[name], '等阶', member.等阶);
+    }
+    set(next.门派, '实力', rated.门派.实力);
+    set(next.门派, '位阶', rated.门派.位阶);
+  }
+  return changed ? next : null;
+}
+
 function initial() {
   return normalize({ 主角: { 姓名:'{{user}}', 武功:{气血:0} }, 脚本提醒:[OPENING_HP_PENDING] });
 }
@@ -365,9 +425,11 @@ function validateTraining(person, before, label, notices, { pendingHp=false, set
     const now = person.武功.六维武学评级[key];
     const was = before.武功.六维武学评级[key];
     if (was.升阶依据 === OPENING_RATING_PENDING) {
+      const confirmed = confirmedRating(now);
       if (!now.升阶依据 || now.升阶依据 === OPENING_RATING_PENDING) {
         now.升阶依据 = now.评级 === was.评级 ? OPENING_RATING_PENDING : '开局定档';
       }
+      if (confirmed !== confirmedRating(now)) changed = true;
       continue;
     }
     if (now.升阶依据 === OPENING_RATING_PENDING) now.升阶依据 = '';
@@ -652,11 +714,25 @@ function transition(raw, rawPrior, books = {}, openingPoint) {
   return s;
 }
 
-function installRules({mvu,on,expose,shared,latest,writeFloor}) {
+function installRules({mvu,on,events,hostWindow,expose,shared,latest,writeFloor}) {
   const shape=Object.fromEntries(Object.keys(initial()).map(key=>[key,z.unknown().optional()]));
   shape.官途开启=z.enum(['是','否']).default('否');
   const schema=z.object(shape).transform(normalize);
   registerMvuSchema(schema);
+  async function refreshCurrentRanks() {
+    const ctx=hostWindow?.SillyTavern?.getContext?.();
+    const release=ctx?.characters?.[ctx.characterId]?.data?.extensions?.jinyong_release;
+    if (release?.product!=='jinyong-jianghu') return;
+    const floor=latest();
+    const stat=refreshSavedRanks(floor?.v.stat_data);
+    if (stat) {
+      await writeFloor(floor.id,{...floor.v,stat_data:stat});
+      shared.refreshStatus?.();
+    }
+  }
+  on(events.CHAT_CHANGED,refreshCurrentRanks);
+  on(mvu.events.VARIABLE_INITIALIZED,refreshCurrentRanks);
+  void refreshCurrentRanks().catch(error=>console.warn('当前楼层阶位校正',error));
   // 建档占位用 0。模型明确确认 0 后结束待定，后续按正常修为结算。
   on(mvu.events.COMMAND_PARSED,(variables,commands)=>{
     let notes=variables?.stat_data?.脚本提醒;
