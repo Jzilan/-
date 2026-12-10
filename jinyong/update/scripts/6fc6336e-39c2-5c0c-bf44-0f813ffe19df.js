@@ -241,9 +241,14 @@ function previousBookEdition(data) {
   return '';
 }
 
-async function latestJinyongRelease(request,subtle,rootsFor=jinyongRoots) {
+function installedPreview(data) {
+  const preview=data?.extensions?.jinyong_release?.preview;
+  return JY_VERSION_PATTERN.test(preview?.version || '') && JY_DIGEST_PATTERN.test(preview?.sha256 || '')?preview:null;
+}
+
+async function latestJinyongRelease(request,subtle,rootsFor=jinyongRoots,preview=false) {
   const stamp=Date.now();
-  const replies=await Promise.allSettled(rootsFor('main').map(async root=>{
+  const replies=await Promise.allSettled(rootsFor(preview?'jinyong-preview':'main').map(async root=>{
     const response=await request(root+'channels.json?t='+stamp,{cache:'no-store',signal:AbortSignal.timeout(8000)});
     if(!response.ok) throw new Error();
     const channel=await response.json();
@@ -253,7 +258,7 @@ async function latestJinyongRelease(request,subtle,rootsFor=jinyongRoots) {
   const channels=replies.filter(r=>r.status==='fulfilled').map(r=>r.value);
   if(!channels.length) throw new Error('暂时无法取得最新版，请检查网络后再试。');
   channels.sort((a,b)=>compareJinyongVersions(b.stable,a.stable));
-  const chosen=channels[0],roots=rootsFor('jinyong-v'+chosen.stable);
+  const chosen=channels[0],roots=rootsFor((preview?'jinyong-preview-v':'jinyong-v')+chosen.stable);
   const release=await readJinyongFile(roots,'update/manifest.json',request,subtle,{digest:chosen.sha256});
   if(release.format!==1 || release.product!==JY_UPDATE_PRODUCT || release.version!==chosen.stable ||
      !release.scripts?.length || !Array.isArray(release.regexes) || !Array.isArray(release.notes) ||
@@ -261,14 +266,16 @@ async function latestJinyongRelease(request,subtle,rootsFor=jinyongRoots) {
      !Number.isInteger(release.world.count) || release.world.count<1 || !JY_DIGEST_PATTERN.test(release.world.sha256) ||
      release.scripts.some(s=>!s.name || !/^[0-9a-f-]{36}$/.test(s.id) || !JY_DIGEST_PATTERN.test(s.sha256)) ||
      new Set(release.scripts.map(s=>s.id)).size!==release.scripts.length) throw new Error('发布清单与版本不符，请重新检查。');
-  return release;
+  return {...release,roots,sha256:chosen.sha256};
 }
 
-function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoots,onChange=()=>{},isEditing=()=>false,chatSurface}) {
+function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoots,onChange=()=>{},isEditing=()=>false,
+    chatSurface,preview=false,queueWrite=work=>work()}) {
   const request=hostWindow.fetch.bind(hostWindow),subtle=hostWindow.crypto?.subtle;
   const current=()=>{const ctx=context();return ctx?.characters?.[ctx.characterId];};
   const card=current(),avatar=card?.avatar;
-  let currentVersion=cardEdition(card?.data),latest=null,checking=null,installing=null,stopped=false,needsRefresh=false;
+  const edition=data=>preview?(installedPreview(data)?.version || ''):cardEdition(data);
+  let currentVersion=edition(card?.data),latest=null,checking=null,installing=null,stopped=false,needsRefresh=false;
   let state={phase:'idle',current:currentVersion,latest:'',upToDate:false,note:'',notes:[],changes:[]};
   const update=(phase,values={})=>{state={...state,phase,...values};if(!stopped) onChange(state);};
   function guard(write=false) {
@@ -304,19 +311,25 @@ function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoot
     }
     return missing;
   }
+  async function pendingChanges(data,release) {
+    const current=edition(data),base=cardEdition(data),enrolled=installedPreview(data);
+    const order=current?compareJinyongVersions(release.version,current):1;
+    const older=order<0 || (preview && base && compareJinyongVersions(release.version,base)<0);
+    if(older || (!preview && order===0 && enrolled)) return {older,changes:[],available:false};
+    const changes=await metadata(data,release,order===0);
+    return {older,changes,available:order>0 || changes.length>0 || (preview && enrolled?.sha256!==release.sha256)};
+  }
   async function inspect() {
     guard();
     latest=null;
     update('checking',{note:'正在检查新版本…'});
-    latest=await latestJinyongRelease(request,subtle,rootsFor);
+    latest=await latestJinyongRelease(request,subtle,rootsFor,preview);
     guard();const data=needsRefresh?await readCard():current().data;
-    currentVersion=cardEdition(data) || currentVersion;
-    const order=currentVersion?compareJinyongVersions(latest.version,currentVersion):1;
-    const missing=await metadata(data,latest,order===0);
-    const available=order>0 || (order===0 && missing.length>0);
+    currentVersion=edition(data);
+    const {older,changes,available}=await pendingChanges(data,latest);
     update(available?'available':needsRefresh?'installed':'current',{
-      current:currentVersion,latest:latest.version,upToDate:!available,notes:latest.notes,changes:missing,
-      note:order>0?'有新版本可以安装。':order<0?'当前版本高于已发布版本。':missing.length?'本版有可补齐的组件。':
+      current:currentVersion,latest:latest.version,upToDate:!available,notes:latest.notes,changes,
+      note:available?'可以更新。':older?'当前已安装较新的版本。':
         needsRefresh?'更新已保存，刷新酒馆后生效。':'已经是最新版。',
     });
     return true;
@@ -329,7 +342,7 @@ function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoot
 
   async function loadContents(data,release) {
     const scripts=flattenUpdateScripts(helperSettings(data).scripts || []),contents=new Map();
-    const roots=rootsFor('jinyong-v'+release.version);
+    const roots=release.roots;
     let count=0;
     for(let index=0;index<release.scripts.length;index+=3) {
       const batch=await Promise.allSettled(release.scripts.slice(index,index+3).map(async spec=>{
@@ -408,24 +421,29 @@ function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoot
     guard(true);
     const before=await readCard();
     if(!before) throw new Error('未能读取当前角色卡。');
-    const release=latest,actual=cardEdition(before);
-    if(actual && compareJinyongVersions(actual,release.version)>0) throw new Error('当前卡的版本较新，请重新检查。');
-    if(actual===release.version && !(await metadata(before,release,true)).length) {
-      if(currentVersion===actual) return inspect();
-      currentVersion=actual;needsRefresh=true;
-      update('installed',{current:actual,upToDate:true,note:'新版已写入这张角色卡。刷新酒馆后即可使用。',changes:[]});
+    const release=latest,{older,available}=await pendingChanges(before,release);
+    if(older) throw new Error('当前已安装较新的版本。');
+    if(!available) {
+      if(!(await pendingChanges(current()?.data,release)).available) return inspect();
+      currentVersion=edition(before);needsRefresh=true;
+      update('installed',{current:currentVersion,upToDate:true,note:'更新已保存，刷新酒馆后生效。',changes:[]});
       return true;
     }
     update('installing',{note:'正在准备更新文件…'});
     const contents=await loadContents(before,release);
     const world=await syncWorld(before,release);
+    const selection=preview?{version:release.version,sha256:release.sha256}:null;
+    const publicVersion=preview?(cardEdition(before) || release.version):release.version;
     try {
-      await saveCard(release,actual,contents,world);
+      await saveCard(release,before,contents,world,publicVersion,selection);
     } catch(error) {
-      // 可能仅丢失了宿主响应。版本未提交时才回退上一步，避免覆盖其他窗口新写的世界书。
+      // 宿主响应丢失时，先用盘上的版本、渠道与组件核对是否实际提交。
       const disk=await readCard();
-      if(cardEdition(disk)!==release.version) {await world.undo?.();throw error;}
-      if(disk.extensions?.jinyong_release?.product!==JY_UPDATE_PRODUCT || (await metadata(disk,release,true)).length) throw error;
+      if(cardEdition(disk)!==publicVersion || !sameUpdateField(installedPreview(disk),selection) ||
+         disk?.extensions?.jinyong_release?.product!==JY_UPDATE_PRODUCT || (await metadata(disk,release,true)).length) {
+        if(cardEdition(disk)===cardEdition(before) && sameUpdateField(installedPreview(disk),installedPreview(before))) await world.undo?.();
+        throw error;
+      }
     }
     currentVersion=release.version;needsRefresh=true;
     // 同步宿主缓存。重载由玩家点击，避免打断本轮阅读或输入。
@@ -437,24 +455,27 @@ function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoot
         '世界书新增 '+world.added+' 条，更新 '+world.updated+' 条'+(world.kept?'，保留自改 '+world.kept+' 条':'')]});
     return true;
   }
-  async function saveCard(release,actual,contents,world) {
+  async function saveCard(release,before,contents,world,publicVersion,selection) {
     // 提交前再读一遍角色，合并下载过程中改动的个人开关和其他扩展。
     guard(true);const fresh=await readCard();guard(true);
-    if(cardEdition(fresh)!==actual) throw new Error('角色版本已在其他窗口改变，请重新检查。');
+    if(cardEdition(fresh)!==cardEdition(before) || !sameUpdateField(installedPreview(fresh),installedPreview(before)))
+      throw new Error('角色卡已在其他窗口更新，请重新检查。');
     const ext=fresh.extensions || {},helper=helperSettings(fresh),oldStamp=ext.jinyong_release || {};
     const ids=release.scripts.map(x=>x.id),regexIds=release.regexes.map(x=>x.id);
     const scripts=mergeUpdateScripts(helper.scripts || [],release.scripts,contents,(oldStamp.scripts || []).filter(id=>!ids.includes(id)));
     const regexes=mergeUpdateRegexes(ext.regex_scripts || [],release.regexes,(oldStamp.regexes || []).filter(id=>!regexIds.includes(id)));
-    const stamp={product:JY_UPDATE_PRODUCT,version:release.version,worldVersion:release.world.version,scripts:ids,regexes:regexIds};
+    const stamp={product:JY_UPDATE_PRODUCT,version:publicVersion,worldVersion:release.world.version,scripts:ids,regexes:regexIds};
+    if(selection || Object.hasOwn(oldStamp,'preview')) stamp.preview=selection;
     const helperPatch=Array.isArray(ext.tavern_helper)?Object.entries({...helper,scripts}):{scripts};
-    const patch={character_version:release.version,extensions:{tavern_helper:helperPatch,regex_scripts:regexes,jinyong_release:stamp}};
+    const patch={extensions:{tavern_helper:helperPatch,regex_scripts:regexes,jinyong_release:stamp}};
+    if(!preview || !cardEdition(fresh)) patch.character_version=publicVersion;
     if(!ext.world) patch.extensions.world=world.name;
     if(world.embedded) patch.character_book=world.embedded;
     update('installing',{note:'正在保存脚本和正文正则…'});
     guard(true);await post('characters/merge-attributes',{avatar,data:patch});
     const disk=await readCard();
     const saved=flattenUpdateScripts(helperSettings(disk).scripts || []);
-    if(cardEdition(disk)!==release.version || !sameUpdateField(disk.extensions?.jinyong_release,stamp) ||
+    if(cardEdition(disk)!==publicVersion || !sameUpdateField(disk.extensions?.jinyong_release,stamp) ||
        !release.scripts.every(x=>saved.some(s=>s.id===x.id && s.content===contents.get(x.id))) ||
        !sameUpdateField(disk.extensions?.regex_scripts,regexes)) throw new Error('角色卡写入后未能核对，请重试。');
   }
@@ -468,7 +489,7 @@ function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoot
       guard(true);
       update('installing',{note:'正在准备更新…'});
       const locks=hostWindow.navigator?.locks;
-      return locks?locks.request('jinyong-update:'+avatar,write):write();
+      return queueWrite(()=>locks?locks.request('jinyong-update:'+avatar,write):write());
     }).finally(()=>{installing=null;});
     return installing;
   }
@@ -493,14 +514,22 @@ function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,exp
       flattenUpdateScripts(helperSettings(card.data).scripts || []).some(s=>s.name==='金庸开局创建角色'))) return;
   const entries=new Set(),frames=new Map();
   let checkRequest,installRequest,timer,stopped=false;
+  let previewService,previewRequest,giftView;
+  let writes=Promise.resolve();
+  function queueWrite(work) {
+    const next=writes.then(work);
+    writes=next.catch(()=>{});
+    return next;
+  }
   const node=(d,tag,text)=>{const el=d.createElement(tag);if(text!=null) el.textContent=text;return el;};
   const setText=(el,text)=>{if(el.textContent!==text) el.textContent=text;};
-  const service=createJinyongUpdater({hostWindow,context,chatSurface,listBooks:()=>{
+  const updaterOptions={hostWindow,context,chatSurface,queueWrite,listBooks:()=>{
     if(typeof getWorldbookNames!=='function') throw new Error('请等待酒馆助手载入世界书列表后重试。');
     return getWorldbookNames();
   },
     isEditing:()=>{const area=chatSurface();const stop=area?.querySelector('#mes_stop');
-      return !!area?.querySelector('.mes_edit_textarea,.edit_textarea') || !!(stop && !stop.hidden && hostWindow.getComputedStyle(stop).display!=='none');},onChange:paint});
+      return !!area?.querySelector('.mes_edit_textarea,.edit_textarea') || !!(stop && !stop.hidden && hostWindow.getComputedStyle(stop).display!=='none');}};
+  const service=createJinyongUpdater({...updaterOptions,onChange:paint});
 
   function checkNow() {
     if(!checkRequest) {
@@ -521,7 +550,7 @@ function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,exp
     const s=service.status(),busy=!s.upToDate && (!!installRequest || s.phase==='installing');
     const version=[s.current?'当前 v'+s.current:'',s.latest?'最新 v'+s.latest:''].filter(Boolean).join(' · ');
     const action=s.upToDate?(s.latest && compareJinyongVersions(s.current,s.latest)>0?'当前版本较新':'已是最新版'):
-      busy?'正在更新…':s.phase==='error'?'重试更新':s.phase==='available'?(s.latest===s.current?'补齐本版组件':'更新至 v'+s.latest):'更新';
+      busy?'正在更新…':s.phase==='error'?'重试更新':s.phase==='available'?(s.latest===s.current?'更新':'更新至 v'+s.latest):'更新';
     for(const item of entries) {
       if(!item.root.isConnected || item.frame && (!item.frame.isConnected || item.frame.contentDocument!==item.root.ownerDocument)) {entries.delete(item);continue;}
       setText(item.label,action);
@@ -532,8 +561,6 @@ function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,exp
       if(item.check) {
         item.check.setAttribute('aria-busy',String(!!checkRequest || s.phase==='checking'));
         setText(item.version,version);
-        const notes=s.phase==='available'?s.notes.join('\n'):'';
-        setText(item.notes,notes);item.notes.hidden=!notes;
       }
       const message=s.phase==='installing' && checkRequest?s.note+' 安装后将检查新版本。':s.note;
       const show=!!message && (item.check || ['error','installing','installed'].includes(s.phase) || busy);
@@ -550,18 +577,76 @@ function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,exp
     '[data-jy-release-entry] button[aria-busy="true"]{cursor:progress}',
     '[data-jy-release-entry] .jy-release-spinner{display:none;width:.85em;height:.85em;box-sizing:border-box;border:.13em solid currentColor;border-right-color:transparent;border-radius:50%;margin-inline-end:.45em;vertical-align:-.08em}',
     '[data-jy-release-entry] [aria-busy="true"]>.jy-release-spinner{display:inline-block;animation:jy-release-spin .75s linear infinite}',
-    '[data-jy-release-entry] .jy-release-status,[data-jy-release-entry] .jy-release-notes{display:block;margin:.4em 0 0;font-size:.85em;line-height:1.45;overflow-wrap:anywhere;white-space:pre-line}',
+    '[data-jy-release-entry] .jy-release-status{display:block;margin:.4em 0 0;font-size:.85em;line-height:1.45;overflow-wrap:anywhere;white-space:pre-line}',
     '[data-jy-release-entry] [hidden]{display:none!important}@keyframes jy-release-spin{to{transform:rotate(1turn)}}',
-    '@media(prefers-reduced-motion:reduce){[data-jy-release-entry] [aria-busy="true"]>.jy-release-spinner{animation:none}}'
+    '@media(prefers-reduced-motion:reduce){[data-jy-release-entry] [aria-busy="true"]>.jy-release-spinner{animation:none}}',
+    '.jy-handbook-tools{display:flex;flex:none;grid-area:close;align-items:stretch;justify-content:flex-end}',
+    '.jy-handbook-tools .jy-gift-button{align-self:center;margin-inline:.4em;white-space:nowrap;padding-inline:.7em}',
+    'dialog[data-jy-gift-dialog]{box-sizing:border-box;width:min(26rem,calc(100% - 22px));max-height:calc(100% - 24px);overflow:auto;margin:auto;padding:1.1rem 1.2rem;color:var(--ink);background:var(--paper,var(--bg-deep));border:1px solid var(--line-strong);border-radius:.4rem;box-shadow:0 12px 46px #0007;font:1rem/1.55 var(--serif)}',
+    'dialog[data-jy-gift-dialog]::backdrop{background:#0914139e}',
+    '[data-jy-gift-dialog] h2{margin:0;color:var(--jade);font-size:1.26em}',
+    '[data-jy-gift-dialog] p{margin:.65em 0;overflow-wrap:anywhere}',
+    '[data-jy-gift-dialog] footer{display:flex;justify-content:flex-end;gap:.6em;flex-wrap:wrap;position:static}',
+    '[data-jy-gift-dialog] button:disabled{opacity:.55;cursor:progress}',
+    '@media(max-width:640px){.jy-handbook-tools .jy-gift-button{font-size:.78em;margin-inline:.3em;padding-inline:.45em;letter-spacing:0}}'
   ].join('\n');
+  function addStyle(d) {
+    if (!d.getElementById('jy-release-style')) {
+      const style=node(d,'style',css);style.id='jy-release-style';d.head.append(style);
+    }
+  }
+  function paintGift() {
+    if (!giftView) return;
+    const s=previewService.status(),busy=!!previewRequest;
+    giftView.apply.disabled=busy;
+    setText(giftView.apply,busy?'正在更新…':s.phase==='installed'?'刷新生效':'更新');
+    setText(giftView.status,busy && s.phase!=='installing'?'正在检查更新…':s.note);
+  }
+  function updateGift() {
+    if (previewRequest) return;
+    if (previewService.status().phase==='installed') {previewService.refresh();return;}
+    previewRequest=previewService.check()
+      .then(ok=>ok && previewService.install())
+      .finally(()=>{previewRequest=null;paintGift();});
+    paintGift();
+  }
+  function mountGift(d) {
+    const close=d.querySelector('.handbook-head .handbook-close');
+    if (!close || close.parentElement.classList.contains('jy-handbook-tools')) return;
+    addStyle(d);
+    const tools=node(d,'div'),button=node(d,'button','江湖手礼');
+    tools.className='jy-handbook-tools';button.className='bronze-btn jy-gift-button';
+    button.type='button';button.dataset.jyGift='';
+    let view;
+    button.addEventListener('click',()=>{
+      previewService ??=createJinyongUpdater({...updaterOptions,preview:true,onChange:paintGift});
+      if (!view) {
+        const dialog=node(d,'dialog'),title=node(d,'h2','恭喜你发现内测版！');
+        const copy=node(d,'p','不要声张！不要告诉其他人，点击下方更新，偷偷摸摸玩内测版，可能有 bug 哦，发现 bug 可以私信楼主。');
+        const footer=node(d,'footer'),dismiss=node(d,'button','关闭'),apply=node(d,'button','更新');
+        const status=node(d,'p');status.setAttribute('role','status');
+        dialog.dataset.jyGiftDialog='';title.id='jy-gift-title';dialog.setAttribute('aria-labelledby',title.id);
+        dismiss.type=apply.type='button';dismiss.className=apply.className='bronze-btn';apply.dataset.jyGiftApply='';
+        dismiss.addEventListener('click',()=>dialog.close());apply.addEventListener('click',updateGift);
+        dialog.addEventListener('keydown',event=>{if(event.key==='Escape') event.stopPropagation();});
+        footer.append(dismiss,apply);dialog.append(title,copy,status,footer);d.body.append(dialog);
+        view={dialog,apply,status};
+      }
+      giftView=view;paintGift();
+      if (!view.dialog.open) view.dialog.showModal();
+    });
+    close.before(tools);tools.append(button,close);
+    return ()=>{
+      if (giftView===view) giftView=null;
+      view?.dialog.remove();tools.before(close);tools.remove();
+    };
+  }
   function entry(target,kind,frame=null) {
     if(!target || target.querySelector(':scope > [data-jy-release-entry]')) return;
     const d=target.ownerDocument,settings=kind==='settings';
     const root=node(d,settings?'section':'div'),actions=node(d,'div'),status=node(d,'small');
     root.dataset.jyReleaseEntry=kind;
-    if(!d.getElementById('jy-release-style')) {
-      const style=node(d,'style',css);style.id='jy-release-style';d.head.append(style);
-    }
+    addStyle(d);
     actions.className='jy-release-actions';status.className='jy-release-status';
     status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     function button(text,action) {
@@ -571,18 +656,17 @@ function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,exp
       b.append(spin,node(d,'span',text));b.addEventListener('click',action);actions.append(b);
       return b;
     }
-    let check,version,notes;
+    let check,version;
     if(settings) {
       root.className='card';
       const head=node(d,'div'),title=node(d,'h2','角色卡版本');
       head.className='section-head';title.className='section-title';version=node(d,'small');
       head.append(title,version);root.append(head);
       check=button('检查新版本',checkNow);check.dataset.jyUpdateCheck='';
-      notes=node(d,'small');notes.className='jy-release-notes';
     }
     const apply=button('更新',installNow);apply.dataset.jyUpdateInstall='';apply.dataset.jyUpdateOpen='';
-    root.append(actions,status);if(notes) root.append(notes);
-    target.append(root);entries.add({root,frame,apply,label:apply.lastElementChild,check,version,notes,status});paint();
+    root.append(actions,status);
+    target.append(root);entries.add({root,frame,apply,label:apply.lastElementChild,check,version,status});paint();
   }
   function bindFrame(frame) {
     let record=frames.get(frame);
@@ -594,7 +678,8 @@ function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,exp
     const status=frame.id==='jinyong-mvu-handbook';
     const main=d?.getElementById(status?'page':'main');
     if(!main || main===record.main) return;
-    record.observer?.disconnect();record.main=main;
+    record.observer?.disconnect();record.unmountGift?.();record.main=main;
+    if (status) record.unmountGift=mountGift(d);
     function render() {
       if(status) {
         if(main.dataset.current==='设置') entry(main.querySelector('.page-stack'),'settings',frame);
@@ -606,7 +691,7 @@ function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,exp
   function scan() {
     if(stopped) return;
     for(const [f,r] of frames) if(!f.isConnected) {
-      r.observer?.disconnect();f.removeEventListener('load',r.ready);frames.delete(f);
+      r.observer?.disconnect();r.unmountGift?.();f.removeEventListener('load',r.ready);frames.delete(f);
     }
     doc.querySelectorAll(selectors).forEach(bindFrame);
     const launcher=chatSurface()?.querySelector('[data-jy-opening-launcher]');
@@ -623,8 +708,8 @@ function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,exp
   for(const key of ['CHAT_CHANGED','CHARACTER_MESSAGE_RENDERED','MORE_MESSAGES_LOADED']) on(events[key],later);
   expose('cardUpdater',{...service,open:installNow,avatar:card.avatar});
   cleanup.push(()=>{
-    stopped=true;service.stop();observer.disconnect();clearTimeout(timer);
-    for(const [f,r] of frames) {r.observer?.disconnect();f.removeEventListener('load',r.ready);}
+    stopped=true;service.stop();previewService?.stop();observer.disconnect();clearTimeout(timer);
+    for(const [f,r] of frames) {r.observer?.disconnect();r.unmountGift?.();f.removeEventListener('load',r.ready);}
     for(const item of entries) {
       item.root.ownerDocument.getElementById('jy-release-style')?.remove();
       item.root.remove();

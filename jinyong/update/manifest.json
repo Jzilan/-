@@ -2,10 +2,7 @@
   "format": 1,
   "product": "jinyong-jianghu",
   "version": "1.3.1",
-  "notes": [
-    "正文美化保留同层 HTML 前端及其交互状态。",
-    "首页可直接更新，手札设置可分别检查和更新。已是最新版时更新按钮变灰。"
-  ],
+  "notes": [],
   "scripts": [
     {
       "type": "script",
@@ -158,7 +155,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "2f39b15f1a79ff52f1c5c34b63e0756b3d64e0039c2af0acf9a46f257cf14596"
+      "sha256": "5c89095ce4b63779ac5917f70882d21dacd5017f20091fa07a64e3eab1530bf1"
     }
   ],
   "regexes": [
