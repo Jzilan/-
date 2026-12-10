@@ -1,0 +1,222 @@
+{
+  "format": 1,
+  "product": "jinyong-jianghu",
+  "version": "1.3.0",
+  "notes": [
+    "开局首页和手札设置新增版本更新，可在当前角色卡安装新版脚本、楼层正则和世界书。"
+  ],
+  "scripts": [
+    {
+      "type": "script",
+      "enabled": true,
+      "name": "mvu",
+      "id": "025e5c6c-dc1f-5b4b-8497-141decf8e173",
+      "info": "",
+      "button": {
+        "enabled": false,
+        "buttons": []
+      },
+      "data": {},
+      "export_with": {
+        "data": true,
+        "button": true
+      },
+      "sha256": "ee2140d4a2aef95f37939d55251cfac57c92c6a44b090031978345b514f8c113"
+    },
+    {
+      "type": "script",
+      "enabled": true,
+      "name": "金庸MVU规则",
+      "id": "4c43cfcf-987d-5015-93bf-95570bd6ac55",
+      "info": "",
+      "button": {
+        "enabled": false,
+        "buttons": []
+      },
+      "data": {},
+      "export_with": {
+        "data": true,
+        "button": true
+      },
+      "sha256": "56a5becddbb6a2a4f5289dff009faaccca9e50c339ba4ca20993631834136e20"
+    },
+    {
+      "type": "script",
+      "enabled": true,
+      "name": "金庸开局创建角色",
+      "id": "3069c648-9360-554b-9a0f-e25556efd33a",
+      "info": "",
+      "button": {
+        "enabled": false,
+        "buttons": []
+      },
+      "data": {},
+      "export_with": {
+        "data": true,
+        "button": true
+      },
+      "sha256": "abc51af22a89639c4e7238247061f3334de71e4a0fe3c61b733edb5efadcbefe"
+    },
+    {
+      "type": "script",
+      "enabled": true,
+      "name": "金庸剧情控制",
+      "id": "022811c1-6610-5731-8ec0-fadf3073ca3d",
+      "info": "",
+      "button": {
+        "enabled": false,
+        "buttons": []
+      },
+      "data": {},
+      "export_with": {
+        "data": true,
+        "button": true
+      },
+      "sha256": "fff5ad19c03fc0f3247c4983a3ecb0b51a868a6ca726139e93f0614fb792d123"
+    },
+    {
+      "type": "script",
+      "enabled": true,
+      "name": "金庸楼层",
+      "id": "ffdece56-b861-5af0-94cd-499c8432151a",
+      "info": "",
+      "button": {
+        "enabled": false,
+        "buttons": []
+      },
+      "data": {},
+      "export_with": {
+        "data": true,
+        "button": true
+      },
+      "sha256": "780a9afb15778984a71c9a609290eff446f4c6591c75bce082982efe90c5fe95"
+    },
+    {
+      "type": "script",
+      "enabled": true,
+      "name": "金庸状态栏",
+      "id": "18e2cdf1-8c83-57a7-ac45-dc5958e81b9e",
+      "info": "",
+      "button": {
+        "enabled": false,
+        "buttons": []
+      },
+      "data": {},
+      "export_with": {
+        "data": true,
+        "button": true
+      },
+      "sha256": "d5eb47c0e275194cf34c8b3c113b9991e44a3e2e2a22c72111d479ebb477b1c3"
+    },
+    {
+      "type": "script",
+      "enabled": true,
+      "name": "金庸官途·任官",
+      "id": "a8eae485-1fb1-5f02-89fc-20f0d8746534",
+      "info": "",
+      "button": {
+        "enabled": false,
+        "buttons": []
+      },
+      "data": {},
+      "export_with": {
+        "data": true,
+        "button": true
+      },
+      "sha256": "f319bf06e56974e2c10ba41e0670550ee9e11f73be77002f843f09201d3e404c"
+    },
+    {
+      "type": "script",
+      "enabled": true,
+      "name": "金庸官途·官署手札",
+      "id": "f66d1072-ee40-5779-8549-40493806fbf0",
+      "info": "",
+      "button": {
+        "enabled": false,
+        "buttons": []
+      },
+      "data": {},
+      "export_with": {
+        "data": true,
+        "button": true
+      },
+      "sha256": "8a9fae82d831657163f3925ff626324c1cddbc0f8a77c071e5f402e47a93bba6"
+    },
+    {
+      "type": "script",
+      "enabled": true,
+      "name": "金庸版本更新",
+      "id": "6fc6336e-39c2-5c0c-bf44-0f813ffe19df",
+      "info": "",
+      "button": {
+        "enabled": false,
+        "buttons": []
+      },
+      "data": {},
+      "export_with": {
+        "data": true,
+        "button": true
+      },
+      "sha256": "3349ad03fb94f0850e3111372b445e0ba27e99c650473f03e69236e7eff67a0c"
+    }
+  ],
+  "regexes": [
+    {
+      "id": "4b948c1b-1ebd-5bb9-bab6-4276448f7ad6",
+      "scriptName": "金庸楼层正文",
+      "findRegex": "/(?<code>^ {0,3}(?<fence>\\x60{3,}|~{3,})[^\\n]*\\n[\\s\\S]*?(?:^ {0,3}\\k<fence>[\\x60~]*[ \\t]*(?=\\r?$)|(?![\\s\\S]))|(?<ticks>\\x60+)(?!\\x60)[^\\r\\n]*?\\k<ticks>(?!\\x60)|<(?<htmlCode>pre|code)\\b[^>]*>[\\s\\S]*?<\\/\\k<htmlCode>\\s*>)|<\\/?(?:content|now_plot)\\s*>/gim",
+      "replaceString": "$1",
+      "trimStrings": [],
+      "placement": [
+        2
+      ],
+      "disabled": false,
+      "markdownOnly": true,
+      "promptOnly": false,
+      "runOnEdit": true,
+      "substituteRegex": 0,
+      "minDepth": null,
+      "maxDepth": null
+    },
+    {
+      "id": "97f3f015-e9f7-599a-bdbe-d70e5fbeea5c",
+      "scriptName": "金庸楼层变量更新",
+      "findRegex": "/(?<code>^ {0,3}(?<fence>\\x60{3,}|~{3,})[^\\n]*\\n[\\s\\S]*?(?:^ {0,3}\\k<fence>[\\x60~]*[ \\t]*(?=\\r?$)|(?![\\s\\S]))|(?<ticks>\\x60+)(?!\\x60)[^\\r\\n]*?\\k<ticks>(?!\\x60)|<(?<htmlCode>pre|code)\\b[^>]*>[\\s\\S]*?<\\/\\k<htmlCode>\\s*>)|<UpdateVariable\\s*>[\\s\\S]*?(?:<\\/UpdateVariable\\s*>|(?=<UpdateVariable\\s*>)|(?![\\s\\S]))/gim",
+      "replaceString": "$1",
+      "trimStrings": [],
+      "placement": [
+        2
+      ],
+      "disabled": false,
+      "markdownOnly": true,
+      "promptOnly": false,
+      "runOnEdit": true,
+      "substituteRegex": 0,
+      "minDepth": null,
+      "maxDepth": null
+    },
+    {
+      "id": "0ead14be-c526-5e79-a504-8f807f906423",
+      "scriptName": "金庸楼层状态占位清理",
+      "findRegex": "/(?<code>^ {0,3}(?<fence>\\x60{3,}|~{3,})[^\\n]*\\n[\\s\\S]*?(?:^ {0,3}\\k<fence>[\\x60~]*[ \\t]*(?=\\r?$)|(?![\\s\\S]))|(?<ticks>\\x60+)(?!\\x60)[^\\r\\n]*?\\k<ticks>(?!\\x60)|<(?<htmlCode>pre|code)\\b[^>]*>[\\s\\S]*?<\\/\\k<htmlCode>\\s*>)|<StatusPlaceHolderImpl\\s*\\/?>/gim",
+      "replaceString": "$1",
+      "trimStrings": [],
+      "placement": [
+        2
+      ],
+      "disabled": false,
+      "markdownOnly": true,
+      "promptOnly": false,
+      "runOnEdit": true,
+      "substituteRegex": 0,
+      "minDepth": null,
+      "maxDepth": null
+    }
+  ],
+  "world": {
+    "name": "金庸十五部 MVU",
+    "version": "1.2.1",
+    "count": 1978,
+    "sha256": "2274a3c4e28cfe5a35f4faf037b3fc6508106524018f14123a637a29ce58d5e0"
+  }
+}

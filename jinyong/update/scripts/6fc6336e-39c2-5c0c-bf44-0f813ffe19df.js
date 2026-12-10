@@ -1,0 +1,689 @@
+const JY_VERSION_PATTERN=/^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
+const JY_DIGEST_PATTERN=/^[a-f0-9]{64}$/;
+const JY_UPDATE_PRODUCT='jinyong-jianghu';
+
+function compareJinyongVersions(a,b) {
+  const left=a.split('.').map(Number),right=b.split('.').map(Number);
+  return left[0]-right[0] || left[1]-right[1] || left[2]-right[2];
+}
+
+function jinyongRoots(ref) {
+  return ['https://raw.githubusercontent.com/Jzilan/-/'+ref+'/jinyong/',
+    'https://testingcf.jsdelivr.net/gh/Jzilan/-@'+ref+'/jinyong/',
+    'https://cdn.jsdelivr.net/gh/Jzilan/-@'+ref+'/jinyong/'];
+}
+
+// 局域网 HTTP 上 Web Crypto 可能不可用。分片与脚本仍使用同一个 SHA-256。
+async function jinyongSHA256(input,subtle) {
+  const bytes=typeof input==='string'?new TextEncoder().encode(input):new Uint8Array(input);
+  if (subtle) return Array.from(new Uint8Array(await subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
+  const k=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  const h=new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);
+  const padded=new Uint8Array(Math.ceil((bytes.length+9)/64)*64);
+  padded.set(bytes);padded[bytes.length]=0x80;
+  const words=new DataView(padded.buffer),w=new Uint32Array(64);
+  words.setUint32(padded.length-8,Math.floor(bytes.length/0x20000000));
+  words.setUint32(padded.length-4,bytes.length*8);
+  const rotate=(n,s)=>(n>>>s)|(n<<(32-s));
+  for(let offset=0;offset<padded.length;offset+=64) {
+    for(let i=0;i<16;i++) w[i]=words.getUint32(offset+i*4);
+    for(let i=16;i<64;i++) {
+      const x=w[i-15],y=w[i-2];
+      w[i]=w[i-16]+(rotate(x,7)^rotate(x,18)^(x>>>3))+w[i-7]+(rotate(y,17)^rotate(y,19)^(y>>>10));
+    }
+    let [a,b,c,d,e,f,g,last]=h;
+    for(let i=0;i<64;i++) {
+      const t=last+(rotate(e,6)^rotate(e,11)^rotate(e,25))+((e&f)^(~e&g))+k[i]+w[i];
+      const u=(rotate(a,2)^rotate(a,13)^rotate(a,22))+((a&b)^(a&c)^(b&c));
+      last=g;g=f;f=e;e=(d+t)>>>0;d=c;c=b;b=a;a=(t+u)>>>0;
+    }
+    const add=[a,b,c,d,e,f,g,last];
+    for(let i=0;i<8;i++) h[i]+=add[i];
+  }
+  return Array.from(h,n=>n.toString(16).padStart(8,'0')).join('');
+}
+
+async function readJinyongFile(roots,file,request,subtle,{digest,json=true}={}) {
+  for(const root of roots) {
+    try {
+      const response=await request(root+file,{signal:AbortSignal.timeout(45000)});
+      if(!response.ok) continue;
+      const bytes=await response.arrayBuffer();
+      if(digest && await jinyongSHA256(bytes,subtle)!==digest) continue;
+      const text=new TextDecoder().decode(bytes);
+      return json?JSON.parse(text):text;
+    } catch { /* 下一个镜像提供同一固定版本。 */ }
+  }
+  throw new Error('未能完整下载 '+file+'，请稍后重试。');
+}
+
+async function downloadJinyongWorldbook(release,request,subtle,report) {
+  const read=(file,digest)=>readJinyongFile(release.roots,file,request,subtle,{digest});
+  report('正在读取世界书目录…');
+  const manifest=await read('manifest.json',release.digest);
+  if (manifest?.version!==release.version || manifest.name!==release.name || (release.count!=null && manifest.count!==release.count) ||
+      !Array.isArray(manifest.parts) || !manifest.parts.length ||
+      manifest.parts.some((part,i)=>part?.file!=='part-'+String(i+1).padStart(2,'0')+'.json' ||
+        !Number.isInteger(part.count) || part.count<=0 || !/^[a-f0-9]{64}$/.test(part.sha256)) ||
+      manifest.parts.reduce((n,part)=>n+part.count,0)!==manifest.count) {
+    throw new Error('世界书目录和角色卡版本不符，请重试。');
+  }
+
+  let received=0;
+  const entries=[];
+  for (let offset=0;offset<manifest.parts.length;offset+=4) {
+    const batch=await Promise.allSettled(manifest.parts.slice(offset,offset+4).map(async part=>{
+      const rows=await read(part.file,part.sha256);
+      if (!Array.isArray(rows) || rows.length!==part.count || rows.some(entry=>
+        !Number.isInteger(entry?.id) || typeof entry.comment!=='string' ||
+        typeof entry.content!=='string' || typeof entry.enabled!=='boolean' || !Array.isArray(entry.keys))) {
+        throw new Error('世界书分片 '+part.file+' 内容不完整，请重试。');
+      }
+      report('正在下载世界书 '+(++received)+' / '+manifest.parts.length);
+      return rows;
+    }));
+    for (const result of batch) {
+      if (result.status==='rejected') throw result.reason;
+      entries.push(...result.value);
+    }
+  }
+  if (new Set(entries.map(e=>e.id)).size!==manifest.count || new Set(entries.map(e=>e.comment)).size!==manifest.count) {
+    throw new Error('下载的世界书条目重复，请重试。');
+  }
+  return {name:release.name,entries};
+}
+
+
+function helperSettings(data) {
+  const value=data?.extensions?.tavern_helper;
+  return Array.isArray(value)?Object.fromEntries(value):value || {};
+}
+
+function flattenUpdateScripts(rows) {
+  return rows.flatMap(row=>row?.type==='folder'?flattenUpdateScripts(row.scripts || []):[row]);
+}
+
+function officialScript(local,specs) {
+  const exact=specs.find(spec=>spec.id===local.id);
+  if(exact) return exact;
+  // 助手单项导入时会重新分配 ID。仅认出本卡自己的启动语句。
+  return specs.find(spec=>spec.name===local.name && (
+    local.content?.includes("runJinyongScript('"+spec.name+"',") ||
+    (spec.name==='mvu' && /^import ['"]https:\/\/[^'"]+\/MagicalAstrogy\/MagVarUpdate@/.test(local.content || ''))));
+}
+
+function mergeUpdateScripts(rows,specs,contents,retired=[]) {
+  const seen=new Set();
+  function merge(list) {
+    return list.flatMap(row=>{
+      if(row.type==='folder') return [{...row,scripts:merge(row.scripts || [])}];
+      const spec=officialScript(row,specs);
+      if(!spec) return retired.includes(row.id)?[]:[row];
+      if(seen.has(spec.id)) return [];
+      seen.add(spec.id);
+      return [{...row,name:spec.name,id:spec.id,content:contents.get(spec.id),info:spec.info ?? row.info}];
+    });
+  }
+  const next=merge(rows);
+  for(const spec of specs) if(!seen.has(spec.id)) next.push({type:'script',name:spec.name,id:spec.id,
+    enabled:spec.enabled!==false,content:contents.get(spec.id),info:spec.info || '',button:spec.button,
+    data:spec.data || {},export_with:spec.export_with});
+  return next;
+}
+
+function mergeUpdateRegexes(rows,specs,retired=[]) {
+  const pending=new Map(specs.map(spec=>[spec.id,spec]));
+  const next=rows.flatMap(row=>{
+    const spec=pending.get(row.id);
+    if(!spec) return retired.includes(row.id)?[]:[row];
+    pending.delete(spec.id);
+    return [{...row,...spec,disabled:row.disabled ?? spec.disabled}];
+  });
+  return next.concat([...pending.values()]);
+}
+
+function sameUpdateField(a,b) {
+  if(a===b) return true;
+  if(a==null || b==null || typeof a!=='object' || typeof b!=='object') return false;
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length && keys.every(k=>Object.hasOwn(b,k) && sameUpdateField(a[k],b[k]));
+}
+
+function mergeBookRows(current,baseline,published,original=false) {
+  const id=original?'id':'uid', skip=new Set(original?['id','enabled']:['uid','disable','displayIndex']);
+  const old=new Map(baseline.map(e=>[e.comment,e])), incoming=new Map(published.map(e=>[e.comment,e]));
+  const known=new Set(current.map(e=>e.comment)), used=new Set(current.map(e=>Number(e[id])));
+  let free=Math.max(-1,...used)+1,changed=false,added=0,updated=0,kept=0,removed=0;
+  const same=(a,b)=>typeof a==='string' && typeof b==='string'?a===b || a.replace(/\r\n/g,'\n')===b.replace(/\r\n/g,'\n'):sameUpdateField(a,b);
+  function fields(target,prior,next,ignore) {
+    let out=target,custom=false;
+    for(const key of new Set([...Object.keys(prior),...Object.keys(next)])) {
+      if(ignore.has(key) || same(prior[key],next[key])) continue;
+      if(!same(target[key],prior[key])) {if(!same(target[key],next[key])) custom=true;continue;}
+      if(out===target) out={...target};
+      if(Object.hasOwn(next,key)) out[key]=next[key];else delete out[key];
+    }
+    return [out,custom];
+  }
+  const rows=current.flatMap(row=>{
+    const prior=old.get(row.comment),next=incoming.get(row.comment);
+    if(!prior) return [row];
+    if(!next) {
+      if(Object.keys(row).some(key=>!skip.has(key) && !same(row[key],prior[key]))) {kept++;return [row];}
+      changed=true;removed++;return [];
+    }
+    const ignore=original?new Set([...skip,'extensions']):skip;
+    let [out,custom]=fields(row,prior,next,ignore);
+    if(original && next.extensions) {
+      const oldExt=row.extensions || {};
+      const [ext,customExt]=fields(oldExt,prior.extensions || {},next.extensions,new Set(['display_index']));
+      if(ext!==oldExt) out={...out,extensions:ext};
+      custom ||= customExt;
+    }
+    if(out!==row) {changed=true;updated++;}
+    if(custom) kept++;
+    return [out];
+  });
+  for(const next of published) {
+    if(known.has(next.comment) || old.has(next.comment)) continue;
+    const uid=used.has(Number(next[id]))?free++:Number(next[id]);
+    used.add(uid);free=Math.max(free,uid+1);
+    rows.push({...next,[id]:uid});added++;changed=true;
+  }
+  return {rows,changed,added,updated,kept,removed};
+}
+
+function mergeJinyongWorld(current,baseline,target,convert) {
+  const official=convert(structuredClone(target));
+  const old=baseline?convert(structuredClone(baseline)):{entries:{}};
+  const diff=mergeBookRows(Object.values(current.entries || {}),Object.values(old.entries),Object.values(official.entries));
+  let value=current;
+  if(diff.changed) value={...current,entries:Object.fromEntries(diff.rows.map(e=>[e.uid,e]))};
+  if(Array.isArray(current.originalData?.entries)) {
+    const original=mergeBookRows(current.originalData.entries,baseline?.entries || [],target.entries,true);
+    const native=new Map(diff.rows.map(e=>[e.comment,e]));
+    // 导出时沿用实际酒馆条目的 UID、启停及当前正文，包含玩家在界面做的修改。
+    const originalRows=original.rows.map(e=>{
+      const row=native.get(e.comment);
+      if(!row) return e;
+      if(e.id===row.uid && e.enabled===!row.disable && e.content===row.content) return e;
+      return {...e,id:row.uid,enabled:!row.disable,content:row.content};
+    });
+    if(original.changed || originalRows.some((e,i)=>e!==original.rows[i])) value={...value,originalData:{...current.originalData,entries:originalRows}};
+  }
+  return {value,added:diff.added,updated:diff.updated,kept:diff.kept,removed:diff.removed};
+}
+
+
+
+function cardEdition(data) {
+  const stamp=data?.extensions?.jinyong_release;
+  if(JY_VERSION_PATTERN.test(stamp?.version || '')) return stamp.version;
+  const raw=data?.character_version;
+  return (Array.isArray(raw)?raw:[raw]).find(v=>typeof v==='string' && JY_VERSION_PATTERN.test(v)) || '';
+}
+
+function previousBookEdition(data) {
+  const saved=data?.extensions?.jinyong_release?.worldVersion;
+  if(JY_VERSION_PATTERN.test(saved || '')) return saved;
+  const opening=flattenUpdateScripts(helperSettings(data).scripts || []).find(row=>row.name==='金庸开局创建角色');
+  const match=opening?.content?.match(/^const JINYONG_RELEASE = (.+);$/m);
+  if(match) {
+    try {const v=JSON.parse(match[1]).version;if(JY_VERSION_PATTERN.test(v)) return v;} catch {}
+  }
+  return '';
+}
+
+async function latestJinyongRelease(request,subtle,rootsFor=jinyongRoots) {
+  const stamp=Date.now();
+  const replies=await Promise.allSettled(rootsFor('main').map(async root=>{
+    const response=await request(root+'channels.json?t='+stamp,{cache:'no-store',signal:AbortSignal.timeout(8000)});
+    if(!response.ok) throw new Error();
+    const channel=await response.json();
+    if(channel.product!==JY_UPDATE_PRODUCT || channel.format!==1 || !JY_VERSION_PATTERN.test(channel.stable) || !JY_DIGEST_PATTERN.test(channel.sha256)) throw new Error();
+    return channel;
+  }));
+  const channels=replies.filter(r=>r.status==='fulfilled').map(r=>r.value);
+  if(!channels.length) throw new Error('暂时无法取得最新版，请检查网络后再试。');
+  channels.sort((a,b)=>compareJinyongVersions(b.stable,a.stable));
+  const chosen=channels[0],roots=rootsFor('jinyong-v'+chosen.stable);
+  const release=await readJinyongFile(roots,'update/manifest.json',request,subtle,{digest:chosen.sha256});
+  if(release.format!==1 || release.product!==JY_UPDATE_PRODUCT || release.version!==chosen.stable ||
+     !release.scripts?.length || !Array.isArray(release.regexes) || !Array.isArray(release.notes) ||
+     release.world?.name!=='金庸十五部 MVU' || !JY_VERSION_PATTERN.test(release.world.version) ||
+     !Number.isInteger(release.world.count) || release.world.count<1 || !JY_DIGEST_PATTERN.test(release.world.sha256) ||
+     release.scripts.some(s=>!s.name || !/^[0-9a-f-]{36}$/.test(s.id) || !JY_DIGEST_PATTERN.test(s.sha256)) ||
+     new Set(release.scripts.map(s=>s.id)).size!==release.scripts.length) throw new Error('发布清单与版本不符，请重新检查。');
+  return release;
+}
+
+function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoots,onChange=()=>{},isEditing=()=>false}) {
+  const request=hostWindow.fetch.bind(hostWindow),subtle=hostWindow.crypto?.subtle;
+  const current=()=>{const ctx=context();return ctx?.characters?.[ctx.characterId];};
+  const card=current(),avatar=card?.avatar;
+  let currentVersion=cardEdition(card?.data),latest=null,active=null,stopped=false,needsRefresh=false;
+  let state={phase:'idle',current:currentVersion,latest:'',note:'',notes:[],changes:[]};
+  const update=(phase,values={})=>{state={...state,phase,...values};if(!stopped) onChange(state);};
+  function guard(write=false) {
+    const ctx=context();
+    if(stopped || !avatar || current()?.avatar!==avatar || ctx?.groupId) throw new Error('请回到这张《金庸江湖》角色卡再操作。');
+    if(write && ((typeof ctx.isGenerating==='function' && ctx.isGenerating()) || isEditing())) throw new Error('请先结束当前回复或楼层编辑，再安装更新。');
+    return ctx;
+  }
+  async function post(path,payload) {
+    const response=await request('/api/'+path,{method:'POST',headers:context().getRequestHeaders(),body:JSON.stringify(payload)});
+    if(!response.ok) throw new Error('酒馆未完成读写（HTTP '+response.status+'），可以重试。');
+    return response;
+  }
+  const readCard=async()=>(await (await post('characters/get',{avatar_url:avatar})).json()).data;
+  const readBook=async name=>await (await post('worldinfo/get',{name})).json();
+  function task(work) {
+    if(active) return active;
+    const run=Promise.resolve().then(work).catch(error=>{
+      update(needsRefresh?'installed':'error',{note:error?.message || '操作未完成，可以重试。'});
+      return false;
+    }).finally(()=>{if(active===run) active=null;});
+    active=run;return run;
+  }
+  async function metadata(data,release,verify=false) {
+    const rows=flattenUpdateScripts(helperSettings(data).scripts || []), regexes=data.extensions?.regex_scripts || [];
+    const missing=[];
+    for(const spec of release.scripts) {
+      const row=rows.find(r=>officialScript(r,[spec]));
+      if(!row || (verify && (row.id!==spec.id || typeof row.content!=='string' ||
+          await jinyongSHA256(row.content.replace(/\r\n/g,'\n'),subtle)!==spec.sha256))) missing.push(spec.name);
+    }
+    for(const spec of release.regexes) {
+      const row=regexes.find(r=>r.id===spec.id);
+      if(!row || (verify && Object.keys(spec).some(k=>k!=='disabled' && !sameUpdateField(spec[k],row[k])))) missing.push(spec.scriptName);
+    }
+    return missing;
+  }
+  async function inspect() {
+    guard();
+    latest=null;
+    update('checking',{note:'正在检查最新版…',latest:'',notes:[],changes:[]});
+    latest=await latestJinyongRelease(request,subtle,rootsFor);
+    guard();const data=current().data;
+    currentVersion=cardEdition(data) || currentVersion;
+    const order=currentVersion?compareJinyongVersions(latest.version,currentVersion):1;
+    const missing=await metadata(data,latest,order===0);
+    update(order>0 || (order===0 && missing.length)?'available':'current',{
+      current:currentVersion,latest:latest.version,notes:latest.notes,changes:missing,
+      note:order>0?'有新版本可以安装。':order<0?'当前版本高于已发布版本。':missing.length?'本版有可补齐的组件。':'已经是最新版。',
+    });
+    return true;
+  }
+  function check() {return needsRefresh?Promise.resolve(true):task(inspect);}
+
+  async function loadContents(data,release) {
+    const scripts=flattenUpdateScripts(helperSettings(data).scripts || []),contents=new Map();
+    const roots=rootsFor('jinyong-v'+release.version);
+    let count=0;
+    for(let index=0;index<release.scripts.length;index+=3) {
+      const batch=await Promise.allSettled(release.scripts.slice(index,index+3).map(async spec=>{
+        const row=scripts.find(s=>officialScript(s,[spec])), local=row?.content?.replace(/\r\n/g,'\n');
+        const text=typeof local==='string' && await jinyongSHA256(local,subtle)===spec.sha256?local:
+          await readJinyongFile(roots,'update/scripts/'+spec.id+'.js',request,subtle,{digest:spec.sha256,json:false});
+        contents.set(spec.id,text);
+        update('installing',{note:'正在校对角色脚本 '+(++count)+' / '+release.scripts.length+'…'});
+      }));
+      for(const result of batch) if(result.status==='rejected') throw result.reason;
+      guard(true);
+    }
+    return contents;
+  }
+  function loadEdition(version,details={}) {
+    return downloadJinyongWorldbook({name:'金庸十五部 MVU',version,count:details.count,digest:details.sha256,
+      roots:rootsFor('jinyong-v'+version).map(s=>s+'worldbook/')},request,subtle,note=>update('installing',{note}));
+  }
+  const recognizable=book=>{
+    const rows=Object.values(book?.entries || {});
+    return ['金庸武学体系','[initvar]变量初始化'].every(name=>rows.some(e=>(e.comment || e.name)===name));
+  };
+  async function syncWorld(data,release) {
+    const ctx=guard(true),wanted=release.world,previous=previousBookEdition(data),names=listBooks();
+    const bound=data.extensions?.world;
+    let name=wanted.name;
+    if(bound && bound!==name && names.includes(bound) && recognizable(await readBook(bound))) name=bound;
+    const exists=names.includes(name), embedded=data.character_book;
+    const embeddedOurs=embedded?.name===wanted.name && recognizable(embedded);
+    // 未变更的世界书不重新下载，也不碰玩家的启用状态。
+    if(exists && previous===wanted.version) {
+      if(!recognizable(await readBook(name))) throw new Error('已有同名世界书与金庸世界书不符，请先为它改名后重试。');
+      return {name,added:0,updated:0,kept:0};
+    }
+    const target=await loadEdition(wanted.version,wanted);
+    const baseline=(exists || embeddedOurs) && previous?(previous===wanted.version?target:await loadEdition(previous)):null;
+    guard(true);
+    let result,before,undo;
+    if(exists || listBooks().includes(name)) {
+      before=await readBook(name);
+      if(!recognizable(before)) throw new Error('已有同名世界书与金庸世界书不符，请先为它改名后重试。');
+      result=mergeJinyongWorld(before,baseline,target,book=>ctx.convertCharacterBook(book));
+      if(result.value===before) result.value=null;
+    } else {
+      result={value:ctx.convertCharacterBook(structuredClone(target)),added:target.entries.length,updated:0,kept:0};
+    }
+    if(result.value) {
+      guard(true);
+      update('installing',{note:'正在保存世界书并核对条目…'});
+      const written=result.value;
+      if(before) undo=async()=>{
+        const disk=await readBook(name);
+        if(sameUpdateField(disk,written) || sameUpdateField(disk,before)) await ctx.saveWorldInfo(name,before,true);
+      };
+      try {
+        await ctx.saveWorldInfo(name,written,true);
+        await ctx.updateWorldInfoList();
+        const disk=await readBook(name);
+        for(const [uid,row] of Object.entries(written.entries)) {
+          const actual=disk.entries?.[uid],prior=before?.entries?.[uid];
+          if(!actual || row.content!==actual.content || Object.keys(row).some(k=>!sameUpdateField(prior?.[k],row[k]) && !sameUpdateField(row[k],actual[k])))
+            throw new Error('世界书没有完整写入，重试后可继续更新。');
+        }
+        if(Object.keys(before?.entries || {}).some(id=>!Object.hasOwn(written.entries,id) && Object.hasOwn(disk.entries,id)))
+          throw new Error('世界书条目未同步完成，请重试。');
+      } catch(error) {await undo?.();throw error;}
+    }
+    if(embeddedOurs) {
+      const embeddedRows=mergeBookRows(embedded.entries,baseline?.entries || [],target.entries,true);
+      if(embeddedRows.changed) result.embedded={...embedded,entries:embeddedRows.rows};
+    }
+    return {...result,value:undefined,name,undo};
+  }
+
+  async function write() {
+    guard(true);
+    if(!latest && !await inspect()) return false;
+    const before=await readCard();
+    if(!before) throw new Error('未能读取当前角色卡。');
+    const release=latest,actual=cardEdition(before);
+    if(actual && compareJinyongVersions(actual,release.version)>0) throw new Error('当前卡的版本较新，请重新检查。');
+    if(actual===release.version && !(await metadata(before,release,true)).length) {
+      if(currentVersion===actual) return inspect();
+      currentVersion=actual;needsRefresh=true;
+      update('installed',{current:actual,note:'新版已写入这张角色卡。刷新酒馆后即可使用。',changes:[]});
+      return true;
+    }
+    update('installing',{note:'正在准备更新文件…'});
+    const contents=await loadContents(before,release);
+    const world=await syncWorld(before,release);
+    try {
+      await saveCard(release,actual,contents,world);
+    } catch(error) {
+      // 可能仅丢失了宿主响应。版本未提交时才回退上一步，避免覆盖其他窗口新写的世界书。
+      const disk=await readCard();
+      if(cardEdition(disk)!==release.version) {await world.undo?.();throw error;}
+      if(disk.extensions?.jinyong_release?.product!==JY_UPDATE_PRODUCT || (await metadata(disk,release,true)).length) throw error;
+    }
+    currentVersion=release.version;needsRefresh=true;
+    // 同步宿主缓存。重载由玩家点击，避免打断本轮阅读或输入。
+    if(!stopped && current()?.avatar===avatar) {
+      try {await context().getOneCharacter?.(avatar);} catch { /* 玩家刷新时将从磁盘加载已核对的内容。 */ }
+    }
+    update('installed',{current:release.version,note:'更新已保存。刷新酒馆后，新版脚本就会生效。',
+      changes:['角色脚本 '+release.scripts.length+' 项','楼层正则 '+release.regexes.length+' 条',
+        '世界书新增 '+world.added+' 条，更新 '+world.updated+' 条'+(world.kept?'，保留自改 '+world.kept+' 条':'')]});
+    return true;
+  }
+  async function saveCard(release,actual,contents,world) {
+    // 提交前再读一遍角色，合并下载过程中改动的个人开关和其他扩展。
+    guard(true);const fresh=await readCard();guard(true);
+    if(cardEdition(fresh)!==actual) throw new Error('角色版本已在其他窗口改变，请重新检查。');
+    const ext=fresh.extensions || {},helper=helperSettings(fresh),oldStamp=ext.jinyong_release || {};
+    const ids=release.scripts.map(x=>x.id),regexIds=release.regexes.map(x=>x.id);
+    const scripts=mergeUpdateScripts(helper.scripts || [],release.scripts,contents,(oldStamp.scripts || []).filter(id=>!ids.includes(id)));
+    const regexes=mergeUpdateRegexes(ext.regex_scripts || [],release.regexes,(oldStamp.regexes || []).filter(id=>!regexIds.includes(id)));
+    const stamp={product:JY_UPDATE_PRODUCT,version:release.version,worldVersion:release.world.version,scripts:ids,regexes:regexIds};
+    const helperPatch=Array.isArray(ext.tavern_helper)?Object.entries({...helper,scripts}):{scripts};
+    const patch={character_version:release.version,extensions:{tavern_helper:helperPatch,regex_scripts:regexes,jinyong_release:stamp}};
+    if(!ext.world) patch.extensions.world=world.name;
+    if(world.embedded) patch.character_book=world.embedded;
+    update('installing',{note:'正在保存脚本和正文正则…'});
+    guard(true);await post('characters/merge-attributes',{avatar,data:patch});
+    const disk=await readCard();
+    const saved=flattenUpdateScripts(helperSettings(disk).scripts || []);
+    if(cardEdition(disk)!==release.version || !sameUpdateField(disk.extensions?.jinyong_release,stamp) ||
+       !release.scripts.every(x=>saved.some(s=>s.id===x.id && s.content===contents.get(x.id))) ||
+       !sameUpdateField(disk.extensions?.regex_scripts,regexes)) throw new Error('角色卡写入后未能核对，请重试。');
+  }
+  function install() {
+    if(needsRefresh) return Promise.resolve(true);
+    return task(async()=>{
+      const locks=hostWindow.navigator?.locks;
+      return locks?locks.request('jinyong-update:'+avatar,write):write();
+    });
+  }
+  function refresh() {
+    try {
+      guard(true);
+      const surface=hostWindow.document?.querySelector('body > #sheld');
+      if(surface?.querySelector('#send_textarea')?.value?.trim()) throw new Error('输入框还有草稿，请先保存或发送，再刷新酒馆。');
+      hostWindow.location.reload();
+    } catch(error) {update('installed',{note:error.message});}
+  }
+  return {status:()=>state,check,install,refresh,stop:()=>{stopped=true;}};
+}
+
+
+function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,expose}) {
+  const doc=hostWindow?.document;
+  if(!doc?.body) return;
+  const context=()=>hostWindow.SillyTavern?.getContext?.();
+  const live=context(),card=live?.characters?.[live.characterId];
+  if(!card?.avatar || shared.cardUpdater?.avatar===card.avatar || !(card.data?.extensions?.jinyong_release?.product===JY_UPDATE_PRODUCT ||
+      flattenUpdateScripts(helperSettings(card.data).scripts || []).some(s=>s.name==='金庸开局创建角色'))) return;
+  const entries=new Set(),frames=new Map();
+  let dialog,detail,version,summary,notes,check,apply,reload,timer,stopped=false;
+  const node=(d,tag,text)=>{const el=d.createElement(tag);if(text!=null) el.textContent=text;return el;};
+  const button=(d,text,action)=>{const b=node(d,'button',text);b.type='button';b.addEventListener('click',action);return b;};
+  const setText=(el,value)=>{if(el.textContent!==value) el.textContent=value;};
+  const service=createJinyongUpdater({hostWindow,context,listBooks:()=>{
+    if(typeof getWorldbookNames!=='function') throw new Error('请等待酒馆助手载入世界书列表后重试。');
+    return getWorldbookNames();
+  },
+    isEditing:()=>{const area=chatSurface();const stop=area?.querySelector('#mes_stop');
+      return !!area?.querySelector('.mes_edit_textarea') || !!(stop && !stop.hidden && hostWindow.getComputedStyle(stop).display!=='none');},onChange:paint});
+
+  function paint() {
+    const s=service.status(),busy=s.phase==='checking' || s.phase==='installing';
+    const label=s.phase==='available'?'可更新至 v'+s.latest:s.phase==='installed'?'刷新启用 v'+s.current:'版本更新';
+    for(const b of entries) {
+      if(!b.isConnected) {entries.delete(b);continue;}
+      setText(b,label);
+      b.title=s.current?'当前 v'+s.current+' · 检查版本与更新':'检查版本与更新';
+    }
+    if(!dialog) return;
+    setText(version,'当前 '+(s.current?'v'+s.current:'版本待查')+(s.latest?'　·　最新 v'+s.latest:''));
+    setText(summary,s.note || '检查《金庸江湖》的最新版本。');
+    const lines=s.changes.length && s.phase==='installed'?s.changes:s.notes;
+    if(notes.dataset.content!==JSON.stringify(lines)) {
+      notes.dataset.content=JSON.stringify(lines);notes.replaceChildren(...lines.map(line=>node(doc,'li',line)));
+    }
+    detail.hidden=!lines.length;
+    setText(detail.firstElementChild,s.phase==='installed'?'本次安装':'本版更新');
+    check.disabled=busy;check.hidden=s.phase==='installed';
+    setText(check,s.phase==='checking'?'正在检查…':'检查最新版');
+    apply.hidden=!(s.phase==='available' || s.phase==='installing' || (s.phase==='error' && s.latest));
+    apply.disabled=busy;
+    setText(apply,s.phase==='installing'?'正在安装…':s.current===s.latest?'补齐本版组件':'安装更新'+(s.latest?' v'+s.latest:''));
+    reload.hidden=s.phase!=='installed';
+  }
+  function open(origin) {
+    if(!dialog) {
+      dialog=node(doc,'dialog');dialog.dataset.jyUpdateDialog='';dialog.setAttribute('aria-label','金庸江湖版本更新');
+      const style=node(doc,'style');
+      style.textContent=[
+        'dialog[data-jy-update-dialog]{--paper:#172421;--ink:#f3e9d4;--muted:#c4bca7;--gold:#cea85e;--line:#756547;color-scheme:dark;box-sizing:border-box;width:min(30rem,calc(100vw - 24px));max-height:82dvh;overflow:auto;padding:1.35rem 1.4rem;margin:auto;background:var(--paper);color:var(--ink);border:1px solid var(--gold);border-radius:.55rem;box-shadow:0 15px 55px #0008;font:1rem/1.55 system-ui,sans-serif}',
+        'dialog[data-jy-update-dialog][data-paper="day"]{--paper:#fbf7e9;--ink:#283b34;--muted:#545c52;--gold:#936c31;--line:#d1c4a6;color-scheme:light}',
+        'dialog[data-jy-update-dialog]::backdrop{background:#101a18a8} [data-jy-update-dialog] header,[data-jy-update-dialog] footer{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}',
+        '[data-jy-update-dialog] h2{margin:0;color:var(--gold);font:700 1.48rem/1.35 "Songti SC",SimSun,serif} [data-jy-update-dialog] p{margin:.65rem 0} [data-jy-update-dialog] small{color:var(--muted)}',
+        '[data-jy-update-dialog] section{margin:.9rem 0;padding:.7rem 0;border-block:1px solid var(--line)} [data-jy-update-dialog] ul{margin:.35rem 0;padding-inline-start:1.35rem}',
+        '[data-jy-update-dialog] footer{justify-content:flex-end;margin-top:1rem} [data-jy-update-dialog] button{padding:.4em .8em;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:.3rem;font:inherit;cursor:pointer} [data-jy-update-dialog] button.primary{border-color:var(--gold);color:var(--gold)} [data-jy-update-dialog] button:disabled{opacity:.65} [data-jy-update-dialog] [hidden]{display:none!important}'
+      ].join('\n');
+      const header=node(doc,'header'),footer=node(doc,'footer');
+      header.append(node(doc,'h2','金庸江湖 · 版本更新'),button(doc,'关闭',()=>dialog.close()));
+      version=node(doc,'small');summary=node(doc,'p');summary.setAttribute('role','status');
+      detail=node(doc,'section');notes=node(doc,'ul');detail.append(node(doc,'strong','本版更新'),notes);
+      check=button(doc,'检查最新版',()=>service.check());apply=button(doc,'安装更新',()=>service.install());
+      reload=button(doc,'立即刷新酒馆',()=>service.refresh());apply.className=reload.className='primary';
+      footer.append(check,apply,reload);dialog.append(style,header,version,summary,detail,footer);doc.body.append(dialog);
+    }
+    const theme=origin?.ownerDocument?.documentElement?.dataset;
+    dialog.dataset.paper=theme?.theme==='folio' && theme.folioMode!=='night'?'day':'night';
+    paint();if(!dialog.open) dialog.showModal();
+    if(['idle','error'].includes(service.status().phase)) void service.check();
+  }
+  function entry(target,kind) {
+    if(!target || target.querySelector(':scope > [data-jy-release-entry]')) return;
+    const d=target.ownerDocument,b=button(d,'版本更新',event=>open(event.currentTarget));
+    let wrap=b;
+    b.dataset.jyUpdateOpen='';
+    if(kind==='settings') {
+      wrap=node(d,'section');wrap.className='card';
+      const head=node(d,'div');head.className='section-head';
+      const title=node(d,'h2','角色卡版本');title.className='section-title';head.append(title);
+      b.className='bronze-btn';wrap.append(head,b);
+    } else if(kind==='greeting') {
+      b.style.cssText='margin:.45em .35em;padding:.34em .7em;color:var(--SmartThemeBodyColor,#eee);font:inherit;border:1px solid #95805a;border-radius:3px;background:transparent;cursor:pointer';
+    } else b.className='utility';
+    wrap.dataset.jyReleaseEntry=kind;target.append(wrap);entries.add(b);paint();
+  }
+  function bindFrame(frame) {
+    let record=frames.get(frame);
+    if(!record) {
+      record={ready:()=>bindFrame(frame)};frames.set(frame,record);
+      frame.addEventListener('load',record.ready);
+    }
+    let d;try {d=frame.contentDocument;} catch {return;}
+    const status=frame.id==='jinyong-mvu-handbook';
+    const main=d?.getElementById(status?'page':'main');
+    if(!main || main===record.main) return;
+    record.observer?.disconnect();record.main=main;
+    function render() {
+      if(status) {
+        if(main.dataset.current==='设置') entry(main.querySelector('.page-stack'),'settings');
+      } else entry(main.querySelector('.cover-actions,section.record'),'home');
+    }
+    record.observer=new hostWindow.MutationObserver(render);record.observer.observe(main,{childList:true});render();
+  }
+  const selectors='iframe[data-jy-opening-home],dialog.jinyong-opening-dialog iframe,iframe#jinyong-mvu-handbook';
+  function scan() {
+    if(stopped) return;
+    for(const [f,r] of frames) if(!f.isConnected) {
+      r.observer?.disconnect();f.removeEventListener('load',r.ready);frames.delete(f);
+    }
+    doc.querySelectorAll(selectors).forEach(bindFrame);
+    const launcher=chatSurface()?.querySelector('[data-jy-opening-launcher]');
+    if(launcher && !launcher.hidden && !launcher.parentElement.querySelector('iframe[data-jy-opening-home]')) entry(launcher.parentElement,'greeting');
+    else launcher?.parentElement?.querySelector(':scope > [data-jy-release-entry="greeting"]')?.remove();
+  }
+  function later() {clearTimeout(timer);timer=setTimeout(scan,35);}
+  const observer=new hostWindow.MutationObserver(changes=>{
+    for(const change of changes) for(const added of [...change.addedNodes,...change.removedNodes]) {
+      if(added.nodeType===1 && (added.matches('iframe,dialog,[data-jy-opening-launcher],.mes') || added.querySelector?.('iframe,[data-jy-opening-launcher]'))) {later();return;}
+    }
+  });
+  observer.observe(doc.body,{childList:true,subtree:true});
+  for(const key of ['CHAT_CHANGED','CHARACTER_MESSAGE_RENDERED','MORE_MESSAGES_LOADED']) on(events[key],later);
+  expose('cardUpdater',{...service,open,avatar:card.avatar});
+  cleanup.push(()=>{
+    stopped=true;service.stop();observer.disconnect();clearTimeout(timer);dialog?.remove();
+    for(const [f,r] of frames) {r.observer?.disconnect();f.removeEventListener('load',r.ready);}
+    for(const b of entries) b.closest('[data-jy-release-entry]')?.remove();
+    entries.clear();frames.clear();
+  });
+  scan();void service.check();
+}
+
+// 酒馆助手为每项脚本创建独立 iframe，切换角色时一并释放监听。
+function runJinyongScript(name, install, needsMvu=true) {
+  $(() => {
+    const frame=typeof window==='undefined'?null:window.frameElement;
+    const hostWindow=typeof window==='undefined'?null:window.parent;
+    const doc=hostWindow?.document;
+    // 酒馆的背景设置抽屉可能含有一份同 ID 的聊天预览。
+    const chatSurface=()=>doc?.querySelector('body > #sheld') || doc?.querySelector('#sheld:not(#top-settings-holder *)') || doc;
+    const sharedRoot=hostWindow || globalThis;
+    const shared=sharedRoot.__jinyongFifteenScripts ??= {};
+    const events=typeof tavern_events==='undefined'?{}:tavern_events;
+    const cleanup=[];
+    let stopped=false,observer;
+    function clear() {
+      if (stopped) return;
+      stopped=true;
+      observer?.disconnect();
+      for (const fn of cleanup.reverse()) fn();
+    }
+    function on(event,handler) {
+      if (!event || stopped) return;
+      const registration=eventOn(event,handler);
+      cleanup.push(()=>{
+        if (typeof eventRemoveListener==='function') eventRemoveListener(event,handler);
+        else if (typeof registration==='function') registration();
+        else registration?.stop?.();
+      });
+    }
+    function expose(key,value) {
+      shared[key]=value;
+      cleanup.push(()=>{if(shared[key]===value) delete shared[key];});
+    }
+    if (frame && hostWindow?.MutationObserver) {
+      observer=new hostWindow.MutationObserver(()=>{if (!frame.isConnected) clear();});
+      observer.observe(hostWindow.document.body,{childList:true,subtree:true});
+    }
+    if (typeof window!=='undefined') window.addEventListener('pagehide',e=>{if (!e.persisted) clear();},{once:true});
+    async function start() {
+      if (needsMvu) await waitGlobalInitialized('Mvu');
+      if (stopped || (frame && !frame.isConnected)) return;
+      const mvu=needsMvu?Mvu:null;
+      const scope=id=>({type:'message',message_id:id});
+      function readRawFloor(id) {
+        const target=scope(id);
+        if (mvu) return mvu.getMvuData(target);
+        if (typeof getVariables==='function') return getVariables(target);
+        if (typeof Mvu!=='undefined') return Mvu.getMvuData(target);
+        throw new Error('酒馆助手的楼层变量尚未就绪，请稍后再保存。');
+      }
+      function readFloor(id) {
+        try {
+          const row=readRawFloor(id);
+          return row?.stat_data?.主角 && row.stat_data.时空?row:null;
+        } catch {return null;}
+      }
+      function writeFloor(id,value) {
+        const target=scope(id);
+        if (mvu) return mvu.replaceMvuData(value,target);
+        if (typeof replaceVariables==='function') return replaceVariables(value,target);
+        if (typeof Mvu!=='undefined') return Mvu.replaceMvuData(value,target);
+        throw new Error('酒馆助手的楼层变量尚未就绪，请稍后再保存。');
+      }
+      const lastMessage=()=>typeof getLastMessageId==='function'?getLastMessageId():-1;
+      function latest(last=lastMessage()) {
+        for (let id=last;id>=0;id--) {
+          const v=readFloor(id);
+          if (v) return {id,v};
+        }
+        return null;
+      }
+      await install({hostWindow,chatSurface,shared,events,mvu,on,expose,cleanup,readFloor,readRawFloor,writeFloor,lastMessage,latest});
+    }
+    void start().catch(error=>{clear();console.error(name,error);});
+  });
+}
+
+function reviseWorldPassages(content, passages) {
+  if (typeof content!=='string' || !passages) return content;
+  return content.split(/(\r?\n)/).map(line=>passages.get(line) ?? line).join('');
+}
+
+
+runJinyongScript('金庸版本更新',installCardUpdater,false);
