@@ -237,7 +237,7 @@ function setCustomPortrait(avatar,source) {
 const PROSE_PREFS_KEY='jinyong-handbook-preferences-v2';
 const PROSE_PREFS_EVENT='jinyong-prose-preferences';
 const proseMarkup=/<(?:\/?(?:content|now_plot)|story|time|scene|skill|damage|level|battle_review|updatevariable|statusplaceholderimpl)\b|[｛{][^{}｛｝\n]+[｝}][ \t　]*[：:]?[ \t　]*[「『“"]/i;
-const proseCode=/(?<code>^ {0,3}(?<fence>\x60{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\k<fence>[\x60~]*[ \t]*(?=\r?$)|(?![\s\S]))|(?<ticks>\x60+)(?!\x60)[^\r\n]*?\k<ticks>(?!\x60)|<(?<htmlCode>pre|code)\b[^>]*>[\s\S]*?<\/\k<htmlCode>\s*>)/;
+const proseCode=/(?<code>^(?:[ \t]*>[ \t]?)*[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]+)?(?<fence>\x60{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^(?:[ \t]*>[ \t]?)*[ \t]*\k<fence>[\x60~]*[ \t]*(?=\r?$)|(?![\s\S]))|(?<ticks>\x60+)(?!\x60)[^\r\n]*?\k<ticks>(?!\x60)|<(?<htmlCode>pre|code)\b[^>]*>[\s\S]*?<\/\k<htmlCode>\s*>)/;
 const proseTags=['content','now_plot','story','time','scene','skill','damage','level','battle_review','updatevariable','statusplaceholderimpl'];
 
 function applyJinyongProsePrefs(target,prefs) {
@@ -549,6 +549,8 @@ function installFloors({hostWindow,chatSurface,readFloor,on,events,cleanup}) {
   };
   const states=new WeakMap();
   const rendered=new WeakMap();
+  const frontendSources=new WeakMap(),streamCopies=new WeakMap();
+  const isPage=source=>/<(?:!doctype\s+html|\/?html|head|body)\b/i.test(source);
   let generating=false;
 
   function formatNative(text,msg,id) {
@@ -593,39 +595,98 @@ function installFloors({hostWindow,chatSurface,readFloor,on,events,cleanup}) {
   }
 
   function syncContent(area,content,stamp) {
-    const controls=[],native=new Map();
-    function signature(node) {
-      if (node.nodeType===3) return 'text:'+node.data;
-      if (node.nodeType!==1) return null;
-      const code=node.localName==='pre'?node.firstElementChild:null;
-      if (code?.localName==='code') {
-        // 酒馆会给原生代码加高亮和复制按钮。对齐语言与源码，复用带有这些功能的节点。
-        const classes=[...code.classList].filter(name=>name!=='hljs' && !code.classList.contains('custom-'+name));
-        return JSON.stringify(['pre',classes,code.textContent]);
-      }
-      return node.outerHTML;
+    const controlSelector='[data-jy-floor-slot],[data-jy-handbook-floor]';
+    const controls=[...area.children].filter(n=>n.matches(controlSelector));
+    const pageCodes=root=>[...root.querySelectorAll('pre > code')].filter(e=>!e.closest('.jy-prose-piece') && isPage(e.textContent));
+    const nativeLayer=rendered.get(area)?.stamp.parentNode!==area;
+    if (nativeLayer) {
+      // 助手可能已把页面源码里的变量换成了本楼的值。按本次宿主排版的代码块顺序记住对应源文。
+      const live=pageCodes(area),fresh=pageCodes(content);
+      if (live.length===fresh.length) live.forEach((code,i)=>frontendSources.set(code.parentElement,fresh[i].textContent));
     }
-    for (const node of area.childNodes) {
-      if (node.matches?.('[data-jy-floor-slot],[data-jy-handbook-floor]')) controls.push(node);
-      else if (!node.classList?.contains('jy-prose-piece')) {
-        const key=signature(node);
-        if (key!==null) {
-          if (!native.has(key)) native.set(key,[]);
-          native.get(key).push(node);
+    function sourceKeys(element) {
+      if (element.localName==='iframe') return ['frame:'+JSON.stringify([element.getAttribute('srcdoc'),element.getAttribute('src')])];
+      const source=element.textContent,original=frontendSources.get(element.parentElement);
+      if (original!==undefined && original!==source) return ['page:'+original,'page:'+source];
+      if (isPage(source)) return ['page:'+source];
+      // 其余代码保留语言、高亮和复制按钮。
+      const classes=[...element.classList].filter(c=>c!=='hljs' && !element.classList.contains('custom-'+c));
+      return [JSON.stringify(['pre',classes,source])];
+    }
+    const keysFor=node=>{
+      if (node.nodeType===3) return ['text:'+node.data];
+      if (node.nodeType!==1 || node.matches(controlSelector+', .jy-prose-piece')) return [];
+      const code=node.matches('pre, .TH-render')?node.querySelector(':scope > code, :scope > pre > code'):null;
+      if (code || node.localName==='iframe') return sourceKeys(code || node);
+      const nested=[...node.querySelectorAll('pre > code, iframe')].filter(e=>e.localName!=='iframe' || !e.closest('.TH-render'));
+      if (nested.length) return nested.flatMap(sourceKeys).map(key=>'branch:'+node.localName+':'+key);
+      return ['html:'+node.outerHTML];
+    };
+
+    function reconcile(parent,desired) {
+      const byKey=new Map(),kept=new Set();
+      for (const child of parent.childNodes) {
+        for (const key of keysFor(child)) {
+          if (!byKey.has(key)) byKey.set(key,[]);
+          byKey.get(key).push(child);
         }
       }
+      const children=desired.map(node=>{
+        if (node.parentNode===parent) {kept.add(node);return node;}
+        for (const key of keysFor(node)) {
+          const match=byKey.get(key)?.find(child=>!kept.has(child));
+          if (!match) continue;
+          kept.add(match);
+          // 保留引用、列表或折叠栏本身，就地更新内部正文。助手挂载的容器不拆、不搬。
+          if (key.startsWith('branch:')) reconcile(match,[...node.childNodes]);
+          return match;
+        }
+        return node;
+      });
+      // 先清掉过期正文，再把新片段插进空位。带 iframe 的节点即使短暂断开也会丢失交互状态。
+      for (const child of [...parent.childNodes]) if (!kept.has(child)) child.remove();
+      let cursor=parent.firstChild;
+      for (const child of children) {
+        if (child!==cursor) {
+          if (child.parentNode===parent && parent.moveBefore) parent.moveBefore(child,cursor);
+          else parent.insertBefore(child,cursor);
+        }
+        cursor=child.nextSibling;
+      }
     }
-    // 沿用内容相同的原生节点，保住已有的事件和浏览器状态。
-    const children=[...content.childNodes].map(node=>native.get(signature(node))?.shift() ?? node);
-    let cursor=area.firstChild;
-    for (const node of [...(stamp?[stamp]:[]),...children,...controls]) {
-      if (node===cursor) cursor=cursor.nextSibling;
-      else area.insertBefore(node,cursor);
+    reconcile(area,[...(stamp?[stamp]:[]),...content.childNodes,...controls]);
+  }
+  function syncStreamingProse(area,snapshot) {
+    const surface=area.parentElement?.querySelector(':scope > .TH-streaming');
+    if (!surface) return;
+    // 流式助手把相邻正文合并进一个 div，每个前端或折叠块单占一段。只同步有美化的正文段。
+    const groups=[];
+    for (const node of area.childNodes) {
+      if (node.nodeType!==1 && node.nodeType!==3) continue;
+      if (node.nodeType===3 && !node.data.trim()) {
+        if (groups.at(-1)?.kind==='text') groups.at(-1).nodes.push(node);
+        continue;
+      }
+      if (node.matches?.('[data-jy-floor-slot],[data-jy-handbook-floor]')) continue;
+      const codes=node.querySelectorAll?.(node.localName==='pre'?':scope > code':'pre > code');
+      const page=node.matches?.('iframe,.TH-render') || [...(codes || [])].some(e=>isPage(e.textContent));
+      const kind=page?'page':node.localName==='details'?'details':'text';
+      if (kind==='text' && groups.at(-1)?.kind===kind) groups.at(-1).nodes.push(node);
+      else groups.push({kind,nodes:[node]});
     }
-    while (cursor) {
-      const next=cursor.nextSibling;
-      cursor.remove();
-      cursor=next;
+    const chunks=[...surface.children].filter(el=>el.localName==='iframe' || el.childElementCount || el.textContent.trim());
+    if (groups.length!==chunks.length) return;
+    const piece='.jy-prose-piece,.jy-prose-inline';
+    for (const [index,group] of groups.entries()) {
+      const target=chunks[index];
+      if (group.kind==='page' || target.localName!=='div' || target.querySelector('iframe,.TH-render')) continue;
+      const saved=streamCopies.get(target);
+      if (saved && saved.snapshot===snapshot && saved.stamp.parentNode===target) continue;
+      if (!target.querySelector(piece) && !group.nodes.some(n=>n.matches?.(piece) || n.querySelector?.(piece))) continue;
+      const next=doc.createDocumentFragment();
+      for (const n of group.nodes) next.append(n.cloneNode(true));
+      const stamp=doc.createComment('金庸流式正文');
+      syncContent(target,next,stamp);streamCopies.set(target,{snapshot,stamp});
     }
   }
   function restoreNative(area,{display,msg,id}) {
@@ -635,6 +696,7 @@ function installFloors({hostWindow,chatSurface,readFloor,on,events,cleanup}) {
     template.innerHTML=html;
     syncContent(area,template.content);
     rendered.delete(area);
+    syncStreamingProse(area,null);
   }
 
   function draw(m) {
@@ -674,6 +736,7 @@ function installFloors({hostWindow,chatSurface,readFloor,on,events,cleanup}) {
         } else if (mounted) restoreNative(area,{display,msg,id});
       } else if (mounted) restoreNative(area,{display,msg,id});
     }
+    if (!streaming && rendered.has(area)) syncStreamingProse(area,rendered.get(area));
     if (!area.querySelector('[data-jy-floor-slot]')) {
       const slot=make('div');slot.dataset.jyFloorSlot=String(id);area.append(slot);
     }

@@ -264,12 +264,12 @@ async function latestJinyongRelease(request,subtle,rootsFor=jinyongRoots) {
   return release;
 }
 
-function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoots,onChange=()=>{},isEditing=()=>false}) {
+function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoots,onChange=()=>{},isEditing=()=>false,chatSurface}) {
   const request=hostWindow.fetch.bind(hostWindow),subtle=hostWindow.crypto?.subtle;
   const current=()=>{const ctx=context();return ctx?.characters?.[ctx.characterId];};
   const card=current(),avatar=card?.avatar;
-  let currentVersion=cardEdition(card?.data),latest=null,active=null,stopped=false,needsRefresh=false;
-  let state={phase:'idle',current:currentVersion,latest:'',note:'',notes:[],changes:[]};
+  let currentVersion=cardEdition(card?.data),latest=null,checking=null,installing=null,stopped=false,needsRefresh=false;
+  let state={phase:'idle',current:currentVersion,latest:'',upToDate:false,note:'',notes:[],changes:[]};
   const update=(phase,values={})=>{state={...state,phase,...values};if(!stopped) onChange(state);};
   function guard(write=false) {
     const ctx=context();
@@ -284,13 +284,11 @@ function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoot
   }
   const readCard=async()=>(await (await post('characters/get',{avatar_url:avatar})).json()).data;
   const readBook=async name=>await (await post('worldinfo/get',{name})).json();
-  function task(work) {
-    if(active) return active;
-    const run=Promise.resolve().then(work).catch(error=>{
-      update(needsRefresh?'installed':'error',{note:error?.message || '操作未完成，可以重试。'});
+  function after(prior,work) {
+    return Promise.resolve(prior).then(work).catch(error=>{
+      update('error',{note:error?.message || '操作未完成，可以重试。'});
       return false;
-    }).finally(()=>{if(active===run) active=null;});
-    active=run;return run;
+    });
   }
   async function metadata(data,release,verify=false) {
     const rows=flattenUpdateScripts(helperSettings(data).scripts || []), regexes=data.extensions?.regex_scripts || [];
@@ -309,19 +307,25 @@ function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoot
   async function inspect() {
     guard();
     latest=null;
-    update('checking',{note:'正在检查最新版…',latest:'',notes:[],changes:[]});
+    update('checking',{note:'正在检查新版本…'});
     latest=await latestJinyongRelease(request,subtle,rootsFor);
-    guard();const data=current().data;
+    guard();const data=needsRefresh?await readCard():current().data;
     currentVersion=cardEdition(data) || currentVersion;
     const order=currentVersion?compareJinyongVersions(latest.version,currentVersion):1;
     const missing=await metadata(data,latest,order===0);
-    update(order>0 || (order===0 && missing.length)?'available':'current',{
-      current:currentVersion,latest:latest.version,notes:latest.notes,changes:missing,
-      note:order>0?'有新版本可以安装。':order<0?'当前版本高于已发布版本。':missing.length?'本版有可补齐的组件。':'已经是最新版。',
+    const available=order>0 || (order===0 && missing.length>0);
+    update(available?'available':needsRefresh?'installed':'current',{
+      current:currentVersion,latest:latest.version,upToDate:!available,notes:latest.notes,changes:missing,
+      note:order>0?'有新版本可以安装。':order<0?'当前版本高于已发布版本。':missing.length?'本版有可补齐的组件。':
+        needsRefresh?'更新已保存，刷新酒馆后生效。':'已经是最新版。',
     });
     return true;
   }
-  function check() {return needsRefresh?Promise.resolve(true):task(inspect);}
+  function check() {
+    // 安装时点检查，会在写盘结束后查一次。连续点击共用同一次请求。
+    if(!checking) checking=after(installing,inspect).finally(()=>{checking=null;});
+    return checking;
+  }
 
   async function loadContents(data,release) {
     const scripts=flattenUpdateScripts(helperSettings(data).scripts || []),contents=new Map();
@@ -402,7 +406,6 @@ function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoot
 
   async function write() {
     guard(true);
-    if(!latest && !await inspect()) return false;
     const before=await readCard();
     if(!before) throw new Error('未能读取当前角色卡。');
     const release=latest,actual=cardEdition(before);
@@ -410,7 +413,7 @@ function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoot
     if(actual===release.version && !(await metadata(before,release,true)).length) {
       if(currentVersion===actual) return inspect();
       currentVersion=actual;needsRefresh=true;
-      update('installed',{current:actual,note:'新版已写入这张角色卡。刷新酒馆后即可使用。',changes:[]});
+      update('installed',{current:actual,upToDate:true,note:'新版已写入这张角色卡。刷新酒馆后即可使用。',changes:[]});
       return true;
     }
     update('installing',{note:'正在准备更新文件…'});
@@ -429,7 +432,7 @@ function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoot
     if(!stopped && current()?.avatar===avatar) {
       try {await context().getOneCharacter?.(avatar);} catch { /* 玩家刷新时将从磁盘加载已核对的内容。 */ }
     }
-    update('installed',{current:release.version,note:'更新已保存。刷新酒馆后，新版脚本就会生效。',
+    update('installed',{current:release.version,upToDate:true,note:'更新已保存，刷新酒馆后生效。',
       changes:['角色脚本 '+release.scripts.length+' 项','楼层正则 '+release.regexes.length+' 条',
         '世界书新增 '+world.added+' 条，更新 '+world.updated+' 条'+(world.kept?'，保留自改 '+world.kept+' 条':'')]});
     return true;
@@ -456,16 +459,23 @@ function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoot
        !sameUpdateField(disk.extensions?.regex_scripts,regexes)) throw new Error('角色卡写入后未能核对，请重试。');
   }
   function install() {
-    if(needsRefresh) return Promise.resolve(true);
-    return task(async()=>{
+    if(installing) return installing;
+    const pendingCheck=checking;
+    installing=after(pendingCheck,async result=>{
+      if(pendingCheck && !result) return false;
+      if(!latest) await inspect();
+      if(state.upToDate) return true;
+      guard(true);
+      update('installing',{note:'正在准备更新…'});
       const locks=hostWindow.navigator?.locks;
       return locks?locks.request('jinyong-update:'+avatar,write):write();
-    });
+    }).finally(()=>{installing=null;});
+    return installing;
   }
   function refresh() {
     try {
       guard(true);
-      const surface=hostWindow.document?.querySelector('body > #sheld');
+      const surface=chatSurface?.() || hostWindow.document?.querySelector('body > #sheld');
       if(surface?.querySelector('#send_textarea')?.value?.trim()) throw new Error('输入框还有草稿，请先保存或发送，再刷新酒馆。');
       hostWindow.location.reload();
     } catch(error) {update('installed',{note:error.message});}
@@ -482,80 +492,97 @@ function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,exp
   if(!card?.avatar || shared.cardUpdater?.avatar===card.avatar || !(card.data?.extensions?.jinyong_release?.product===JY_UPDATE_PRODUCT ||
       flattenUpdateScripts(helperSettings(card.data).scripts || []).some(s=>s.name==='金庸开局创建角色'))) return;
   const entries=new Set(),frames=new Map();
-  let dialog,detail,version,summary,notes,check,apply,reload,timer,stopped=false;
+  let checkRequest,installRequest,timer,stopped=false;
   const node=(d,tag,text)=>{const el=d.createElement(tag);if(text!=null) el.textContent=text;return el;};
-  const button=(d,text,action)=>{const b=node(d,'button',text);b.type='button';b.addEventListener('click',action);return b;};
-  const setText=(el,value)=>{if(el.textContent!==value) el.textContent=value;};
-  const service=createJinyongUpdater({hostWindow,context,listBooks:()=>{
+  const setText=(el,text)=>{if(el.textContent!==text) el.textContent=text;};
+  const service=createJinyongUpdater({hostWindow,context,chatSurface,listBooks:()=>{
     if(typeof getWorldbookNames!=='function') throw new Error('请等待酒馆助手载入世界书列表后重试。');
     return getWorldbookNames();
   },
     isEditing:()=>{const area=chatSurface();const stop=area?.querySelector('#mes_stop');
-      return !!area?.querySelector('.mes_edit_textarea') || !!(stop && !stop.hidden && hostWindow.getComputedStyle(stop).display!=='none');},onChange:paint});
+      return !!area?.querySelector('.mes_edit_textarea,.edit_textarea') || !!(stop && !stop.hidden && hostWindow.getComputedStyle(stop).display!=='none');},onChange:paint});
 
+  function checkNow() {
+    if(!checkRequest) {
+      checkRequest=service.check().finally(()=>{checkRequest=null;paint();});
+      paint();
+    }
+    return checkRequest;
+  }
+  function installNow() {
+    if(!installRequest) {
+      installRequest=service.install().finally(()=>{installRequest=null;paint();});
+      paint();
+    }
+    return installRequest;
+  }
   function paint() {
-    const s=service.status(),busy=s.phase==='checking' || s.phase==='installing';
-    const label=s.phase==='available'?'可更新至 v'+s.latest:s.phase==='installed'?'刷新启用 v'+s.current:'版本更新';
-    for(const b of entries) {
-      if(!b.isConnected) {entries.delete(b);continue;}
-      setText(b,label);
-      b.title=s.current?'当前 v'+s.current+' · 检查版本与更新':'检查版本与更新';
+    if(stopped) return;
+    const s=service.status(),busy=!s.upToDate && (!!installRequest || s.phase==='installing');
+    const version=[s.current?'当前 v'+s.current:'',s.latest?'最新 v'+s.latest:''].filter(Boolean).join(' · ');
+    const action=s.upToDate?(s.latest && compareJinyongVersions(s.current,s.latest)>0?'当前版本较新':'已是最新版'):
+      busy?'正在更新…':s.phase==='error'?'重试更新':s.phase==='available'?(s.latest===s.current?'补齐本版组件':'更新至 v'+s.latest):'更新';
+    for(const item of entries) {
+      if(!item.root.isConnected || item.frame && (!item.frame.isConnected || item.frame.contentDocument!==item.root.ownerDocument)) {entries.delete(item);continue;}
+      setText(item.label,action);
+      item.apply.disabled=s.upToDate || busy;
+      item.apply.dataset.current=String(s.upToDate);
+      item.apply.setAttribute('aria-busy',String(busy));
+      item.apply.title=[version,s.note].filter(Boolean).join('\n');
+      if(item.check) {
+        item.check.setAttribute('aria-busy',String(!!checkRequest || s.phase==='checking'));
+        setText(item.version,version);
+        const notes=s.phase==='available'?s.notes.join('\n'):'';
+        setText(item.notes,notes);item.notes.hidden=!notes;
+      }
+      const message=s.phase==='installing' && checkRequest?s.note+' 安装后将检查新版本。':s.note;
+      const show=!!message && (item.check || ['error','installing','installed'].includes(s.phase) || busy);
+      setText(item.status,show?message:'');item.status.hidden=!show;
     }
-    if(!dialog) return;
-    setText(version,'当前 '+(s.current?'v'+s.current:'版本待查')+(s.latest?'　·　最新 v'+s.latest:''));
-    setText(summary,s.note || '检查《金庸江湖》的最新版本。');
-    const lines=s.changes.length && s.phase==='installed'?s.changes:s.notes;
-    if(notes.dataset.content!==JSON.stringify(lines)) {
-      notes.dataset.content=JSON.stringify(lines);notes.replaceChildren(...lines.map(line=>node(doc,'li',line)));
-    }
-    detail.hidden=!lines.length;
-    setText(detail.firstElementChild,s.phase==='installed'?'本次安装':'本版更新');
-    check.disabled=busy;check.hidden=s.phase==='installed';
-    setText(check,s.phase==='checking'?'正在检查…':'检查最新版');
-    apply.hidden=!(s.phase==='available' || s.phase==='installing' || (s.phase==='error' && s.latest));
-    apply.disabled=busy;
-    setText(apply,s.phase==='installing'?'正在安装…':s.current===s.latest?'补齐本版组件':'安装更新'+(s.latest?' v'+s.latest:''));
-    reload.hidden=s.phase!=='installed';
   }
-  function open(origin) {
-    if(!dialog) {
-      dialog=node(doc,'dialog');dialog.dataset.jyUpdateDialog='';dialog.setAttribute('aria-label','金庸江湖版本更新');
-      const style=node(doc,'style');
-      style.textContent=[
-        'dialog[data-jy-update-dialog]{--paper:#172421;--ink:#f3e9d4;--muted:#c4bca7;--gold:#cea85e;--line:#756547;color-scheme:dark;box-sizing:border-box;width:min(30rem,calc(100vw - 24px));max-height:82dvh;overflow:auto;padding:1.35rem 1.4rem;margin:auto;background:var(--paper);color:var(--ink);border:1px solid var(--gold);border-radius:.55rem;box-shadow:0 15px 55px #0008;font:1rem/1.55 system-ui,sans-serif}',
-        'dialog[data-jy-update-dialog][data-paper="day"]{--paper:#fbf7e9;--ink:#283b34;--muted:#545c52;--gold:#936c31;--line:#d1c4a6;color-scheme:light}',
-        'dialog[data-jy-update-dialog]::backdrop{background:#101a18a8} [data-jy-update-dialog] header,[data-jy-update-dialog] footer{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}',
-        '[data-jy-update-dialog] h2{margin:0;color:var(--gold);font:700 1.48rem/1.35 "Songti SC",SimSun,serif} [data-jy-update-dialog] p{margin:.65rem 0} [data-jy-update-dialog] small{color:var(--muted)}',
-        '[data-jy-update-dialog] section{margin:.9rem 0;padding:.7rem 0;border-block:1px solid var(--line)} [data-jy-update-dialog] ul{margin:.35rem 0;padding-inline-start:1.35rem}',
-        '[data-jy-update-dialog] footer{justify-content:flex-end;margin-top:1rem} [data-jy-update-dialog] button{padding:.4em .8em;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:.3rem;font:inherit;cursor:pointer} [data-jy-update-dialog] button.primary{border-color:var(--gold);color:var(--gold)} [data-jy-update-dialog] button:disabled{opacity:.65} [data-jy-update-dialog] [hidden]{display:none!important}'
-      ].join('\n');
-      const header=node(doc,'header'),footer=node(doc,'footer');
-      header.append(node(doc,'h2','金庸江湖 · 版本更新'),button(doc,'关闭',()=>dialog.close()));
-      version=node(doc,'small');summary=node(doc,'p');summary.setAttribute('role','status');
-      detail=node(doc,'section');notes=node(doc,'ul');detail.append(node(doc,'strong','本版更新'),notes);
-      check=button(doc,'检查最新版',()=>service.check());apply=button(doc,'安装更新',()=>service.install());
-      reload=button(doc,'立即刷新酒馆',()=>service.refresh());apply.className=reload.className='primary';
-      footer.append(check,apply,reload);dialog.append(style,header,version,summary,detail,footer);doc.body.append(dialog);
-    }
-    const theme=origin?.ownerDocument?.documentElement?.dataset;
-    dialog.dataset.paper=theme?.theme==='folio' && theme.folioMode!=='night'?'day':'night';
-    paint();if(!dialog.open) dialog.showModal();
-    if(['idle','error'].includes(service.status().phase)) void service.check();
-  }
-  function entry(target,kind) {
+
+  const css=[
+    '[data-jy-release-entry] .jy-release-actions{display:flex;gap:.55em;align-items:center;flex-wrap:wrap}',
+    '[data-jy-release-entry="home"] .jy-release-actions>button{width:100%}',
+    '[data-jy-release-entry="greeting"]{display:inline-block;vertical-align:middle;margin:.35em}',
+    '[data-jy-release-entry="greeting"] button{padding:.34em .7em;color:var(--SmartThemeBodyColor,inherit);font:inherit;border:1px solid #95805a;border-radius:3px;background:transparent;cursor:pointer}',
+    '[data-jy-release-entry] button[data-current="true"]:disabled{opacity:.45!important;filter:saturate(.55);cursor:default}',
+    '[data-jy-release-entry] button[aria-busy="true"]{cursor:progress}',
+    '[data-jy-release-entry] .jy-release-spinner{display:none;width:.85em;height:.85em;box-sizing:border-box;border:.13em solid currentColor;border-right-color:transparent;border-radius:50%;margin-inline-end:.45em;vertical-align:-.08em}',
+    '[data-jy-release-entry] [aria-busy="true"]>.jy-release-spinner{display:inline-block;animation:jy-release-spin .75s linear infinite}',
+    '[data-jy-release-entry] .jy-release-status,[data-jy-release-entry] .jy-release-notes{display:block;margin:.4em 0 0;font-size:.85em;line-height:1.45;overflow-wrap:anywhere;white-space:pre-line}',
+    '[data-jy-release-entry] [hidden]{display:none!important}@keyframes jy-release-spin{to{transform:rotate(1turn)}}',
+    '@media(prefers-reduced-motion:reduce){[data-jy-release-entry] [aria-busy="true"]>.jy-release-spinner{animation:none}}'
+  ].join('\n');
+  function entry(target,kind,frame=null) {
     if(!target || target.querySelector(':scope > [data-jy-release-entry]')) return;
-    const d=target.ownerDocument,b=button(d,'版本更新',event=>open(event.currentTarget));
-    let wrap=b;
-    b.dataset.jyUpdateOpen='';
-    if(kind==='settings') {
-      wrap=node(d,'section');wrap.className='card';
-      const head=node(d,'div');head.className='section-head';
-      const title=node(d,'h2','角色卡版本');title.className='section-title';head.append(title);
-      b.className='bronze-btn';wrap.append(head,b);
-    } else if(kind==='greeting') {
-      b.style.cssText='margin:.45em .35em;padding:.34em .7em;color:var(--SmartThemeBodyColor,#eee);font:inherit;border:1px solid #95805a;border-radius:3px;background:transparent;cursor:pointer';
-    } else b.className='utility';
-    wrap.dataset.jyReleaseEntry=kind;target.append(wrap);entries.add(b);paint();
+    const d=target.ownerDocument,settings=kind==='settings';
+    const root=node(d,settings?'section':'div'),actions=node(d,'div'),status=node(d,'small');
+    root.dataset.jyReleaseEntry=kind;
+    if(!d.getElementById('jy-release-style')) {
+      const style=node(d,'style',css);style.id='jy-release-style';d.head.append(style);
+    }
+    actions.className='jy-release-actions';status.className='jy-release-status';
+    status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+    function button(text,action) {
+      const b=node(d,'button'),spin=node(d,'span');
+      b.type='button';b.className=settings?'bronze-btn':kind==='home'?'utility':'';
+      spin.className='jy-release-spinner';spin.setAttribute('aria-hidden','true');
+      b.append(spin,node(d,'span',text));b.addEventListener('click',action);actions.append(b);
+      return b;
+    }
+    let check,version,notes;
+    if(settings) {
+      root.className='card';
+      const head=node(d,'div'),title=node(d,'h2','角色卡版本');
+      head.className='section-head';title.className='section-title';version=node(d,'small');
+      head.append(title,version);root.append(head);
+      check=button('检查新版本',checkNow);check.dataset.jyUpdateCheck='';
+      notes=node(d,'small');notes.className='jy-release-notes';
+    }
+    const apply=button('更新',installNow);apply.dataset.jyUpdateInstall='';apply.dataset.jyUpdateOpen='';
+    root.append(actions,status);if(notes) root.append(notes);
+    target.append(root);entries.add({root,frame,apply,label:apply.lastElementChild,check,version,notes,status});paint();
   }
   function bindFrame(frame) {
     let record=frames.get(frame);
@@ -570,8 +597,8 @@ function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,exp
     record.observer?.disconnect();record.main=main;
     function render() {
       if(status) {
-        if(main.dataset.current==='设置') entry(main.querySelector('.page-stack'),'settings');
-      } else entry(main.querySelector('.cover-actions,section.record'),'home');
+        if(main.dataset.current==='设置') entry(main.querySelector('.page-stack'),'settings',frame);
+      } else entry(main.querySelector('.cover-actions,section.record'),'home',frame);
     }
     record.observer=new hostWindow.MutationObserver(render);record.observer.observe(main,{childList:true});render();
   }
@@ -594,14 +621,18 @@ function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,exp
   });
   observer.observe(doc.body,{childList:true,subtree:true});
   for(const key of ['CHAT_CHANGED','CHARACTER_MESSAGE_RENDERED','MORE_MESSAGES_LOADED']) on(events[key],later);
-  expose('cardUpdater',{...service,open,avatar:card.avatar});
+  expose('cardUpdater',{...service,open:installNow,avatar:card.avatar});
   cleanup.push(()=>{
-    stopped=true;service.stop();observer.disconnect();clearTimeout(timer);dialog?.remove();
+    stopped=true;service.stop();observer.disconnect();clearTimeout(timer);
     for(const [f,r] of frames) {r.observer?.disconnect();f.removeEventListener('load',r.ready);}
-    for(const b of entries) b.closest('[data-jy-release-entry]')?.remove();
+    for(const item of entries) {
+      item.root.ownerDocument.getElementById('jy-release-style')?.remove();
+      item.root.remove();
+    }
+    doc.getElementById('jy-release-style')?.remove();
     entries.clear();frames.clear();
   });
-  scan();void service.check();
+  scan();void checkNow();
 }
 
 // 酒馆助手为每项脚本创建独立 iframe，切换角色时一并释放监听。
