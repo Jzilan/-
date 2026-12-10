@@ -1,7 +1,7 @@
 {
   "format": 1,
   "product": "jinyong-jianghu",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "notes": [],
   "scripts": [
     {
@@ -36,7 +36,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "56a5becddbb6a2a4f5289dff009faaccca9e50c339ba4ca20993631834136e20"
+      "sha256": "53b7a2e9bc9c3dc8cf869e7798695f1d734a7d9eb0ffddd443e8ad99eb187dc8"
     },
     {
       "type": "script",
@@ -53,7 +53,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "abc51af22a89639c4e7238247061f3334de71e4a0fe3c61b733edb5efadcbefe"
+      "sha256": "bf7b8a9a95bd93a14b0f9be45a81e58c7d672df541ebecd05a9e32b314760e81"
     },
     {
       "type": "script",
@@ -70,7 +70,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "fff5ad19c03fc0f3247c4983a3ecb0b51a868a6ca726139e93f0614fb792d123"
+      "sha256": "ad594691facf04364cbfbca3ba3386e54799adc61de0296208cc9e61f659dcc7"
     },
     {
       "type": "script",
@@ -104,7 +104,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "d5eb47c0e275194cf34c8b3c113b9991e44a3e2e2a22c72111d479ebb477b1c3"
+      "sha256": "d7c3f5f7f427a80d65e14e7ae8431c3d013d53f0d03ca579670d9fd6d138d601"
     },
     {
       "type": "script",
@@ -121,7 +121,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "f319bf06e56974e2c10ba41e0670550ee9e11f73be77002f843f09201d3e404c"
+      "sha256": "d22616a5c80baa8f82094c7671a16991a84f9a94dcb27957bf53ebb9a3dbb1c5"
     },
     {
       "type": "script",
@@ -138,7 +138,58 @@
         "data": true,
         "button": true
       },
-      "sha256": "8a9fae82d831657163f3925ff626324c1cddbc0f8a77c071e5f402e47a93bba6"
+      "sha256": "21f38ee6f8a79993e230c105062da7cc1fcba0a546c854878bd8f6ea1a2a6504"
+    },
+    {
+      "type": "script",
+      "enabled": true,
+      "name": "金庸路途·同步",
+      "id": "b65fd616-37dd-5afe-a75e-e869fab7ff8a",
+      "info": "",
+      "button": {
+        "enabled": false,
+        "buttons": []
+      },
+      "data": {},
+      "export_with": {
+        "data": true,
+        "button": true
+      },
+      "sha256": "b2ac62a3f83b69da7a89579403581ac651ce47f09490126d2597296db96c8ea1"
+    },
+    {
+      "type": "script",
+      "enabled": true,
+      "name": "金庸从军·军籍",
+      "id": "4887abf1-b6c4-536b-8661-ffcb76758138",
+      "info": "",
+      "button": {
+        "enabled": false,
+        "buttons": []
+      },
+      "data": {},
+      "export_with": {
+        "data": true,
+        "button": true
+      },
+      "sha256": "e8967be95665ddf30fb9098062060374823dcff7947d5429bec5f77156685d58"
+    },
+    {
+      "type": "script",
+      "enabled": true,
+      "name": "金庸皇帝·朝廷",
+      "id": "a8870076-cf8f-5c32-afca-c9d252c95646",
+      "info": "",
+      "button": {
+        "enabled": false,
+        "buttons": []
+      },
+      "data": {},
+      "export_with": {
+        "data": true,
+        "button": true
+      },
+      "sha256": "d003b6d606f1a62dfa2046413d0e8bca7616f82bbcd70874703141241ab809a6"
     },
     {
       "type": "script",

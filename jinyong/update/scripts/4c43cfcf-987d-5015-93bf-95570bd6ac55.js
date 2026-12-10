@@ -316,6 +316,72 @@ function careerRecord(value) {
   };
 }
 
+const CONSORT_LOOKS = ['丑陋不堪','其貌不扬','相貌平平','清秀可人','明艳动人','国色天香'];
+const ROUTE_SWITCHES = ['官途开启','从军','皇帝'];
+
+function routeNumber(value,max=100) {
+  return typeof value==='number' && Number.isFinite(value) ? num(value,0,max) : null;
+}
+
+function armyStrength(value) {
+  const a=obj(value), kinds=map(a.兵种,n=>routeNumber(n,Number.MAX_SAFE_INTEGER));
+  const soldiers=Object.values(kinds);
+  const other=Object.hasOwn(a,'未分兵种')?routeNumber(a.未分兵种,Number.MAX_SAFE_INTEGER):
+    soldiers.length?0:routeNumber(a.总兵力,Number.MAX_SAFE_INTEGER);
+  const total=other===null || soldiers.includes(null)?null:Math.min(Number.MAX_SAFE_INTEGER,soldiers.reduce((sum,n)=>sum+n,other));
+  return {兵种:kinds,未分兵种:other,总兵力:total};
+}
+
+function militaryRecord(value) {
+  const a=obj(value);
+  return {官名:str(a.官名),官阶:str(a.官阶),功勋:map(a.功勋,r=>({日期:date(r?.日期),事迹:str(r?.事迹),奖叙:str(r?.奖叙)})),
+    镇守地界:str(a.镇守地界),直属上级:str(a.直属上级),直属上级官名:str(a.直属上级官名),
+    晋升途径:str(a.晋升途径),隶属军营:str(a.隶属军营),
+    麾下军队:map(a.麾下军队,(r,名称)=>({名称,数量:routeNumber(r?.数量,Number.MAX_SAFE_INTEGER),兵种:str(r?.兵种),
+      统领:str(r?.统领),军心:routeNumber(r?.军心),服从度:routeNumber(r?.服从度)}))};
+}
+
+function courtRecord(value) {
+  const a=obj(value), treasury=a.国库;
+  return {年号:str(a.年号),国号:str(a.国号),民心:routeNumber(a.民心),幸福度:routeNumber(a.幸福度),
+    国库:typeof treasury==='number' && Number.isFinite(treasury)?Math.max(0,treasury):null,
+    顶层官员:map(a.顶层官员,(r,seat)=>({姓名:str(r?.姓名),官职:str(r?.官职) || seat,品阶:str(r?.品阶),忠诚度:routeNumber(r?.忠诚度),
+      直属上级席位:str(r?.直属上级席位),分管事务:str(r?.分管事务),品序:typeof r?.品序==='number' && Number.isSafeInteger(r.品序) && r.品序>0?r.品序:null})),
+    国策:map(a.国策,r=>({内容:str(r?.内容),施行情况:str(r?.施行情况)})),国家兵力:armyStrength(a.国家兵力),
+    后宫:map(a.后宫,(r,姓名)=>({姓名,位阶:str(r?.位阶),容貌:choice(r?.容貌,CONSORT_LOOKS,null),
+      家族:str(r?.家族),好感度:routeNumber(r?.好感度),最近相见:date(r?.最近相见),疏候结算日:date(r?.疏候结算日)})),
+    最近临幸妃子:{姓名:str(a.最近临幸妃子?.姓名),日期:date(a.最近临幸妃子?.日期)},
+    宝库宝物:map(a.宝库宝物,r=>({数量:routeNumber(r?.数量,Number.MAX_SAFE_INTEGER),说明:str(r?.说明)})),
+    周遭国家:map(a.周遭国家,(r,国家名)=>({国家名,国家民心:routeNumber(r?.国家民心),国民幸福度:routeNumber(r?.国民幸福度),
+      国家领导人:str(r?.国家领导人),国家兵力:armyStrength(r?.国家兵力)}))};
+}
+
+function settleConsorts(state,prior) {
+  const today=dateDay(state.时空.外界日期);
+  if (state.皇帝!=='是' || today===null || state.时空.时层!=='实际历史') return;
+  const recent=state.朝廷.最近临幸妃子;
+  const visitDay=dateDay(recent.日期);
+  for (const [name,consort] of Object.entries(state.朝廷.后宫)) {
+    const previous=prior.朝廷.后宫[name], lastMet=dateDay(previous?.最近相见);
+    const proposed=dateDay(consort.最近相见);
+    const sightings=[...new Set([lastMet,proposed,recent.姓名===name?visitDay:null].filter(n=>n!==null && n<=today))].sort((a,b)=>a-b);
+    const met=sightings.at(-1) ?? null;
+    consort.最近相见=met===null?null:displayDay(met);
+    // 保存结算到哪一天。重复提交同一楼、切回复、读旧楼均沿用该楼的账。
+    const saved=dateDay(previous?.疏候结算日);
+    let anchor=prior.皇帝==='是' && previous?(saved ?? lastMet ?? dateDay(prior.时空.外界日期) ?? today):today;
+    anchor=Math.min(anchor,today);
+    let loss=0;
+    for (const seen of sightings) if (seen>anchor) {
+      loss+=Math.floor((seen-anchor)/30);
+      anchor=seen;
+    }
+    const blocks=Math.floor((today-anchor)/30);
+    if (consort.好感度!==null) consort.好感度=Math.max(0,consort.好感度-loss-blocks);
+    consort.疏候结算日=displayDay(anchor+blocks*30);
+  }
+}
+
 function normalize(raw) {
   const a = obj(raw), t = obj(a.时空), g = obj(a.原作指导);
   const notes = list(a.脚本提醒).map(str).filter(Boolean);
@@ -347,6 +413,8 @@ function normalize(raw) {
     主角: fighter(a.主角,pendingHp), 人物: map(a.人物, (v,n) => ({ ...fighter({ ...obj(v), 姓名:n }), ...relation(v) })),
     势力声望: reputation(a.势力声望), 钱包: money(a.钱包), 行囊: stock(a.行囊),
     官途开启: a.官途开启 === '是' ? '是' : '否', 官途: careerRecord(a.官途),
+    从军:a.从军==='是'?'是':'否', 军旅:militaryRecord(a.军旅),
+    皇帝:a.皇帝==='是'?'是':'否', 朝廷:courtRecord(a.朝廷),
     门派: null, 战斗: null, 脚本提醒: notes,
   };
   s.门派 = faction(a.门派,dateDay(s.时空.外界日期),s.人物);
@@ -574,7 +642,9 @@ function transition(raw, rawPrior, books = {}, openingPoint) {
     (w?.内力上限 === 0 || raw?.时空?.时层 === '梦境幻觉') && list(raw?.脚本提醒).includes(OPENING_QI_PENDING));
   const notes = [pendingHp ? OPENING_HP_PENDING : null, pendingQi ? OPENING_QI_PENDING : null].filter(Boolean);
   const s = normalize({...raw,脚本提醒:notes});
-  if (raw?.官途开启 !== undefined && !['是','否'].includes(raw.官途开启)) s.官途开启 = prior.官途开启;
+  for (const key of ROUTE_SWITCHES) if (!['是','否'].includes(raw?.[key])) s[key]=prior[key];
+  if (s.从军==='否' || s.时空.时层==='梦境幻觉') s.军旅=prior.军旅;
+  if (s.皇帝==='否' || s.时空.时层==='梦境幻觉') s.朝廷=prior.朝廷;
   if (s.官途开启 === '否') s.官途 = prior.官途;
   else if (prior.官途.官位名称 && !s.官途.官位名称) s.官途 = careerRecord({晋升途径:s.官途.晋升途径});
   const old = prior.时空;
@@ -646,6 +716,7 @@ function transition(raw, rawPrior, books = {}, openingPoint) {
     for (const [name,npc] of Object.entries(s.人物)) if (prior.人物[name]) virtual(npc,prior.人物[name]);
   }
   settleSect(s,prior,notes);
+  settleConsorts(s,prior);
   for (const npc of Object.values(s.人物)) npc.档差 = rank(npc.武功.等阶.当前) - rank(s.主角.武功.等阶.当前);
   s.战斗 = battle(s.战斗,s);
   s.脚本提醒 = notes;
@@ -654,7 +725,7 @@ function transition(raw, rawPrior, books = {}, openingPoint) {
 
 function installRules({mvu,on,expose,shared,latest,writeFloor}) {
   const shape=Object.fromEntries(Object.keys(initial()).map(key=>[key,z.unknown().optional()]));
-  shape.官途开启=z.enum(['是','否']).default('否');
+  for (const key of ROUTE_SWITCHES) shape[key]=z.enum(['是','否']).default('否');
   const schema=z.object(shape).transform(normalize);
   registerMvuSchema(schema);
   // 建档占位用 0。模型明确确认 0 后结束待定，后续按正常修为结算。

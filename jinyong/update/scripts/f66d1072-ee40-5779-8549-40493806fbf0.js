@@ -7,7 +7,7 @@ function installOfficeHandbook({shared,expose,cleanup}) {
   }
   expose('officeHandbook',{set,available:id=>visible && id===chat});
   const saved=shared.currentOffice?.();
-  set(saved?.chat ?? null,saved?.flag==='是');
+  set(saved?.chat ?? null,!!saved?.routes.官途开启);
   cleanup.push(()=>set(null,false));
 }
 
