@@ -580,15 +580,14 @@ function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,exp
     '[data-jy-release-entry] .jy-release-status{display:block;margin:.4em 0 0;font-size:.85em;line-height:1.45;overflow-wrap:anywhere;white-space:pre-line}',
     '[data-jy-release-entry] [hidden]{display:none!important}@keyframes jy-release-spin{to{transform:rotate(1turn)}}',
     '@media(prefers-reduced-motion:reduce){[data-jy-release-entry] [aria-busy="true"]>.jy-release-spinner{animation:none}}',
-    '.jy-handbook-tools{display:flex;flex:none;grid-area:close;align-items:stretch;justify-content:flex-end}',
-    '.jy-handbook-tools .jy-gift-button{align-self:center;margin-inline:.4em;white-space:nowrap;padding-inline:.7em}',
+    '.handbook-head .seal[data-jy-gift]{cursor:pointer}',
+    '.handbook-head .seal[data-jy-gift]:focus-visible{outline:2px solid var(--gold);outline-offset:3px}',
     'dialog[data-jy-gift-dialog]{box-sizing:border-box;width:min(26rem,calc(100% - 22px));max-height:calc(100% - 24px);overflow:auto;margin:auto;padding:1.1rem 1.2rem;color:var(--ink);background:var(--paper,var(--bg-deep));border:1px solid var(--line-strong);border-radius:.4rem;box-shadow:0 12px 46px #0007;font:1rem/1.55 var(--serif)}',
     'dialog[data-jy-gift-dialog]::backdrop{background:#0914139e}',
     '[data-jy-gift-dialog] h2{margin:0;color:var(--jade);font-size:1.26em}',
     '[data-jy-gift-dialog] p{margin:.65em 0;overflow-wrap:anywhere}',
     '[data-jy-gift-dialog] footer{display:flex;justify-content:flex-end;gap:.6em;flex-wrap:wrap;position:static}',
-    '[data-jy-gift-dialog] button:disabled{opacity:.55;cursor:progress}',
-    '@media(max-width:640px){.jy-handbook-tools .jy-gift-button{font-size:.78em;margin-inline:.3em;padding-inline:.45em;letter-spacing:0}}'
+    '[data-jy-gift-dialog] button:disabled{opacity:.55;cursor:progress}'
   ].join('\n');
   function addStyle(d) {
     if (!d.getElementById('jy-release-style')) {
@@ -611,14 +610,15 @@ function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,exp
     paintGift();
   }
   function mountGift(d) {
-    const close=d.querySelector('.handbook-head .handbook-close');
-    if (!close || close.parentElement.classList.contains('jy-handbook-tools')) return;
+    const seal=d.querySelector('.handbook-head .brand > .seal:not(.folio-seal)');
+    if (!seal || seal.hasAttribute('data-jy-gift')) return;
     addStyle(d);
-    const tools=node(d,'div'),button=node(d,'button','江湖手礼');
-    tools.className='jy-handbook-tools';button.className='bronze-btn jy-gift-button';
-    button.type='button';button.dataset.jyGift='';
+    seal.removeAttribute('aria-hidden');
+    seal.setAttribute('role','button');seal.tabIndex=0;
+    seal.setAttribute('aria-label',seal.textContent.trim());seal.setAttribute('aria-haspopup','dialog');
+    seal.dataset.jyGift='';
     let view;
-    button.addEventListener('click',()=>{
+    function openGift() {
       previewService ??=createJinyongUpdater({...updaterOptions,preview:true,onChange:paintGift});
       if (!view) {
         const dialog=node(d,'dialog'),title=node(d,'h2','恭喜你发现内测版！');
@@ -634,11 +634,20 @@ function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,exp
       }
       giftView=view;paintGift();
       if (!view.dialog.open) view.dialog.showModal();
-    });
-    close.before(tools);tools.append(button,close);
+    }
+    function openWithKey(event) {
+      if (event.key!=='Enter' && event.key!==' ') return;
+      event.preventDefault();
+      if (!event.repeat) openGift();
+    }
+    seal.addEventListener('click',openGift);
+    seal.addEventListener('keydown',openWithKey);
     return ()=>{
       if (giftView===view) giftView=null;
-      view?.dialog.remove();tools.before(close);tools.remove();
+      view?.dialog.remove();
+      seal.removeEventListener('click',openGift);seal.removeEventListener('keydown',openWithKey);
+      for (const key of ['role','tabindex','aria-label','aria-haspopup','data-jy-gift']) seal.removeAttribute(key);
+      seal.setAttribute('aria-hidden','true');
     };
   }
   function entry(target,kind,frame=null) {
