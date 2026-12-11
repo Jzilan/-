@@ -1,7 +1,7 @@
 {
   "format": 1,
   "product": "jinyong-jianghu",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "notes": [],
   "scripts": [
     {
@@ -36,7 +36,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "696f3acfbf64d3f3d78bbaa6de1d8305a02b37c592f11e0530f746b826449dd2"
+      "sha256": "ef2eb37d9f7ab97989b5cf97cbbea18570a60e65e1142984471f767789a3ef64"
     },
     {
       "type": "script",
@@ -53,7 +53,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "0d439beff7d737d5740e85ae78996214988cd8cb6c7392d3be88b538e3fe9f06"
+      "sha256": "6b29126311276e05a2fa555b96c5bd4f88c2b4e6892e3bcaa5e32e2e08f5a2e8"
     },
     {
       "type": "script",
@@ -70,7 +70,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "05543411fd24659924b0b73dbf5a44b9889ae1df50b7c56d69af764dc52de786"
+      "sha256": "4931104b40855908bb2c52bd16f3cd95e694f449e4c37d4d01797427e0800385"
     },
     {
       "type": "script",
@@ -206,7 +206,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "564a61fafa342e04e60759672351a7380bb1ba484227ad8f8827ffd09310ec91"
+      "sha256": "7ec67a161ca05e78ce36cd2d6896f38d00684e22d0f598feb981459dea86ba7a"
     },
     {
       "type": "script",
@@ -286,10 +286,10 @@
     "sha256": "1ab4f702605a648e7f8885f03886535c451dfc65821828a0e1660801eee61a83"
   },
   "qunxia": {
-    "name": "金庸群侠·第二批 v1.4.0",
-    "version": "1.4.0",
+    "name": "金庸群侠·第二批 v1.4.1",
+    "version": "1.4.1",
     "count": 1764,
-    "sha256": "d7504c53086129e822912b50f4657514707a98909ac613358bfec9a467fcdda0",
+    "sha256": "b863efcd249ea2ba5f3eb4636d01058f5d3d811099ae7281dffd327dc5f238ec",
     "path": "qunxia/manifest.json"
   }
 }
