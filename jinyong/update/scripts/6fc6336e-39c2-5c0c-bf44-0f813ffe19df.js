@@ -417,11 +417,17 @@ function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoot
     return {...result,value:undefined,name,undo};
   }
 
-  async function write() {
+  async function write(rollback=false) {
     guard(true);
     const before=await readCard();
     if(!before) throw new Error('未能读取当前角色卡。');
-    const release=latest,{older,available}=await pendingChanges(before,release);
+    let release=latest;
+    if(rollback){
+      if(!preview || !installedPreview(before) || compareJinyongVersions(edition(before),'1.4.0')<0)throw new Error('当前没有可退回的内测批次。');
+      const roots=rootsFor('jinyong-preview-v1.3.2'),sha256='27b9157b67e071462597d2555e95a6daf427278c645a29fa04ce0b7b24e088c8';
+      release={...await readJinyongFile(roots,'update/manifest.json',request,subtle,{digest:sha256}),roots,sha256};
+    }
+    const {older,available}=rollback?{older:false,available:true}:await pendingChanges(before,release);
     if(older) throw new Error('当前已安装较新的版本。');
     if(!available) {
       if(!(await pendingChanges(current()?.data,release)).available) return inspect();
@@ -431,6 +437,8 @@ function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoot
     }
     update('installing',{note:'正在准备更新文件…'});
     const contents=await loadContents(before,release);
+    // 回第一批只撤回其后的脚本，保留已更新的原作世界书和各聊天资料。
+    if(rollback && previousBookEdition(before))release={...release,world:{...release.world,version:previousBookEdition(before)}};
     const world=await syncWorld(before,release);
     const selection=preview?{version:release.version,sha256:release.sha256}:null;
     const publicVersion=preview?(cardEdition(before) || release.version):release.version;
@@ -479,17 +487,17 @@ function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoot
        !release.scripts.every(x=>saved.some(s=>s.id===x.id && s.content===contents.get(x.id))) ||
        !sameUpdateField(disk.extensions?.regex_scripts,regexes)) throw new Error('角色卡写入后未能核对，请重试。');
   }
-  function install() {
+  function install(rollback=false) {
     if(installing) return installing;
     const pendingCheck=checking;
     installing=after(pendingCheck,async result=>{
       if(pendingCheck && !result) return false;
-      if(!latest) await inspect();
-      if(state.upToDate) return true;
+      if(!rollback && !latest) await inspect();
+      if(!rollback && state.upToDate) return true;
       guard(true);
       update('installing',{note:'正在准备更新…'});
       const locks=hostWindow.navigator?.locks;
-      return queueWrite(()=>locks?locks.request('jinyong-update:'+avatar,write):write());
+      return queueWrite(()=>locks?locks.request('jinyong-update:'+avatar,()=>write(rollback)):write(rollback));
     }).finally(()=>{installing=null;});
     return installing;
   }
@@ -501,7 +509,7 @@ function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoot
       hostWindow.location.reload();
     } catch(error) {update('installed',{note:error.message});}
   }
-  return {status:()=>state,check,install,refresh,stop:()=>{stopped=true;}};
+  return {status:()=>state,check,install:()=>install(),rollback:()=>install(true),refresh,stop:()=>{stopped=true;}};
 }
 
 
@@ -598,6 +606,7 @@ function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,exp
     if (!giftView) return;
     const s=previewService.status(),busy=!!previewRequest;
     giftView.apply.disabled=busy;
+    giftView.back.hidden=!s.current || compareJinyongVersions(s.current,'1.4.0')<0 || s.phase==='installed';giftView.back.disabled=busy;
     setText(giftView.apply,busy?'正在更新…':s.phase==='installed'?'刷新生效':'更新');
     setText(giftView.status,busy && s.phase!=='installing'?'正在检查更新…':s.note);
   }
@@ -624,13 +633,15 @@ function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,exp
         const dialog=node(d,'dialog'),title=node(d,'h2','恭喜你发现内测版！');
         const copy=node(d,'p','不要声张！不要告诉其他人，点击下方更新，偷偷摸摸玩内测版，可能有 bug 哦，发现 bug 可以私信楼主。');
         const footer=node(d,'footer'),dismiss=node(d,'button','关闭'),apply=node(d,'button','更新');
+        const back=node(d,'button','回到第一批');back.type='button';back.className='bronze-btn';back.dataset.jyGiftRollback='';
+        back.addEventListener('click',()=>{if(previewRequest)return;previewRequest=previewService.rollback().finally(()=>{previewRequest=null;paintGift();});paintGift();});
         const status=node(d,'p');status.setAttribute('role','status');
         dialog.dataset.jyGiftDialog='';title.id='jy-gift-title';dialog.setAttribute('aria-labelledby',title.id);
         dismiss.type=apply.type='button';dismiss.className=apply.className='bronze-btn';apply.dataset.jyGiftApply='';
         dismiss.addEventListener('click',()=>dialog.close());apply.addEventListener('click',updateGift);
         dialog.addEventListener('keydown',event=>{if(event.key==='Escape') event.stopPropagation();});
-        footer.append(dismiss,apply);dialog.append(title,copy,status,footer);d.body.append(dialog);
-        view={dialog,apply,status};
+        footer.append(back,dismiss,apply);dialog.append(title,copy,status,footer);d.body.append(dialog);
+        view={dialog,apply,back,status};
       }
       giftView=view;paintGift();
       if (!view.dialog.open) view.dialog.showModal();

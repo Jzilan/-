@@ -20,7 +20,7 @@ function installCareer({hostWindow,mvu,on,events,cleanup,shared,expose}) {
       if (data?.主角 && data.时空) {stat=data;break;}
     }
     const flag=stat?.官途开启 ?? '否';
-    const routes={官途开启:!!shared['路途官途开启'] && flag==='是',从军:!!shared['路途从军'] && stat?.从军==='是',
+    const routes={群侠:stat?.时空?.模式==='金庸群侠',官途开启:!!shared['路途官途开启'] && flag==='是',从军:!!shared['路途从军'] && stat?.从军==='是',
       皇帝:!!shared['路途皇帝'] && stat?.皇帝==='是',选择:!!stat && !!(shared['路途从军'] || shared['路途皇帝'])};
     const owner=JSON.stringify([actor,chat]);
     const book=typeof getChatWorldbookName==='function'?getChatWorldbookName('current'):null;
@@ -77,7 +77,7 @@ function installCareer({hostWindow,mvu,on,events,cleanup,shared,expose}) {
       const binding=()=>{guard();if (getChatWorldbookName('current')!==book) throw new Error('聊天世界书已切换。');};
       binding();
       const primary=typeof getCharWorldbookNames==='function'?getCharWorldbookNames('current')?.primary:null;
-      let sources=[...JINYONG_CAREER_TEMPLATES.map(t=>({...t,flag:'官途开启'})),...JINYONG_ROUTE_BOOKS];
+      let sources=[{flag:'群侠',name:'金庸群侠·本局专册',content:'此聊天接续《金庸群侠》专册。群侠当期人物、事件与已闻证词随本局读取。',strategy:{type:'constant'},position:{type:'before_character_definition',order:13},recursion:{prevent_incoming:true,prevent_outgoing:true}},...JINYONG_CAREER_TEMPLATES.map(t=>({...t,flag:'官途开启'})),...JINYONG_ROUTE_BOOKS];
       if (active && primary && getWorldbookNames().includes(primary)) {
         const main=await getWorldbook(primary);
         sources=sources.map(t=>({...t,content:revise(t.name,main.find(e=>e.name===t.name && !e.extra?.jinyongCareerOwner)?.content ?? t.content)}));
@@ -101,7 +101,7 @@ function installCareer({hostWindow,mvu,on,events,cleanup,shared,expose}) {
           const selected='SillyTavern.chat.map(m=>m.variables?.[m.swipe_id ?? 0]?.stat_data).findLast(s=>s?.主角 && s?.时空)';
           const stamp='SillyTavern.characters?.[SillyTavern.characterId]?.data?.extensions?.jinyong_release';
           const beta='('+stamp+'?.preview && '+stamp+'?.scripts?.includes('+JSON.stringify(JINYONG_ROUTE_ID)+'))';
-          const floorTest=flag==='选择'?beta+' && !!'+selected:
+          const floorTest=flag==='群侠'?beta+' && '+selected+'?.时空?.模式 === "金庸群侠"':flag==='选择'?beta+' && !!'+selected:
             (flag==='官途开启'?'':beta+' && ')+selected+'?.['+JSON.stringify(flag)+'] === "是"';
           nextRows.push({...t,enabled:true,content:'@@if '+ownerTest+' && '+floorTest+'\n'+t.content,
             extra:{jinyongCareerOwner:next.owner}});

@@ -1,7 +1,7 @@
 {
   "format": 1,
   "product": "jinyong-jianghu",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "notes": [],
   "scripts": [
     {
@@ -36,7 +36,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "53b7a2e9bc9c3dc8cf869e7798695f1d734a7d9eb0ffddd443e8ad99eb187dc8"
+      "sha256": "696f3acfbf64d3f3d78bbaa6de1d8305a02b37c592f11e0530f746b826449dd2"
     },
     {
       "type": "script",
@@ -53,7 +53,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "bf7b8a9a95bd93a14b0f9be45a81e58c7d672df541ebecd05a9e32b314760e81"
+      "sha256": "0d439beff7d737d5740e85ae78996214988cd8cb6c7392d3be88b538e3fe9f06"
     },
     {
       "type": "script",
@@ -70,7 +70,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "ad594691facf04364cbfbca3ba3386e54799adc61de0296208cc9e61f659dcc7"
+      "sha256": "05543411fd24659924b0b73dbf5a44b9889ae1df50b7c56d69af764dc52de786"
     },
     {
       "type": "script",
@@ -104,7 +104,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "d7c3f5f7f427a80d65e14e7ae8431c3d013d53f0d03ca579670d9fd6d138d601"
+      "sha256": "2fea4516b27cda98f8c6376979605dd4acee8af8c1c8816b8a2fc55cf7849cf3"
     },
     {
       "type": "script",
@@ -155,7 +155,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "b2ac62a3f83b69da7a89579403581ac651ce47f09490126d2597296db96c8ea1"
+      "sha256": "089c468bfd9986e1c51179e7a653adc9dd519c43c75b1a7ffb9d547a7039ffbf"
     },
     {
       "type": "script",
@@ -194,6 +194,23 @@
     {
       "type": "script",
       "enabled": true,
+      "name": "金庸群侠·同世",
+      "id": "eacd1335-0314-572d-a9e2-ea0096be0a8b",
+      "info": "",
+      "button": {
+        "enabled": false,
+        "buttons": []
+      },
+      "data": {},
+      "export_with": {
+        "data": true,
+        "button": true
+      },
+      "sha256": "564a61fafa342e04e60759672351a7380bb1ba484227ad8f8827ffd09310ec91"
+    },
+    {
+      "type": "script",
+      "enabled": true,
       "name": "金庸版本更新",
       "id": "6fc6336e-39c2-5c0c-bf44-0f813ffe19df",
       "info": "",
@@ -206,7 +223,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "ffc88eaa21485af5614d8c6a3efffa46b105b1149fe95a7cb3804811efd19049"
+      "sha256": "1d0b86ad32057191dbf2b4454f323d37f652d9e44ea4dd6769d323ee2b65abf1"
     }
   ],
   "regexes": [
@@ -264,8 +281,15 @@
   ],
   "world": {
     "name": "金庸十五部 MVU",
-    "version": "1.2.1",
+    "version": "1.3.2",
     "count": 1978,
-    "sha256": "2274a3c4e28cfe5a35f4faf037b3fc6508106524018f14123a637a29ce58d5e0"
+    "sha256": "1ab4f702605a648e7f8885f03886535c451dfc65821828a0e1660801eee61a83"
+  },
+  "qunxia": {
+    "name": "金庸群侠·第二批 v1.4.0",
+    "version": "1.4.0",
+    "count": 1764,
+    "sha256": "d7504c53086129e822912b50f4657514707a98909ac613358bfec9a467fcdda0",
+    "path": "qunxia/manifest.json"
   }
 }
