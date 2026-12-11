@@ -1,7 +1,7 @@
 {
   "format": 1,
   "product": "jinyong-jianghu",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "notes": [],
   "scripts": [
     {
@@ -155,7 +155,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "9ecd1b792b55c9b64441136211ed4e49526647f172e2423caf5ed24e5eddbd76"
+      "sha256": "859581e79b2902e031394d07b18bd4ef6a8c435d02a2041f3fbf8319afde912c"
     },
     {
       "type": "script",

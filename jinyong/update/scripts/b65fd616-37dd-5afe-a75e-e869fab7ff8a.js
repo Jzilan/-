@@ -10,7 +10,7 @@ function installCareer({hostWindow,mvu,on,events,cleanup,shared,expose}) {
   const legacyNames=new Set([...routes.keys(),'金庸群侠·本局专册']);
   const marked=row=>row.extra?.jinyongCareerOwner && legacyNames.has(row.comment);
   const sharedEntry=name=>common.has(name) || /^\[(?:initvar|mvu(?:_[^\]]+)?)\]/i.test(name) || /^(?:基础|通用)?设定(?:$|[·丨｜\-])/u.test(name) || /设定$/.test(name);
-  let committed=null,queue=Promise.resolve(),lastKey='',lastReport,stopped=false,suspended=false,writing='',timer;
+  let committed=null,queue=Promise.resolve(),lastKey='',appliedStory='',lastReport,stopped=false,suspended=false,writing='',timer;
   function read() {
     const c=context(),chat=c?.getCurrentChatId?.() ?? c?.chatId,actor=c?.characters?.[c.characterId]?.avatar;
     if(!chat || !actor || c.groupId)return null;
@@ -18,9 +18,12 @@ function installCareer({hostWindow,mvu,on,events,cleanup,shared,expose}) {
     for(let i=c.chat.length-1;i>=0;i--){const m=c.chat[i],s=m?.variables?.[m.swipe_id ?? 0]?.stat_data;if(s?.主角 && s.时空){stat=s;break;}}
     return {owner:JSON.stringify([actor,chat]),chat,actor,stat,book:mainName()};
   }
-  function policy(s,plan,auto=true,retiring=false) {
+  const storyKey=(snap,s)=>JSON.stringify([snap.owner,s?.时空?.模式 || '原作剧情',s?.时空?.选定部目 || '']);
+  const follows=(snap,s,force)=>force || storyKey(snap,s)!==appliedStory || shared.plot?.autoActive?.()!==false;
+  function policy(s,plan,auto=true,retiring=false,localActive) {
     const group=!retiring && s?.时空?.模式==='金庸群侠';
     const wanted=new Set([...(plan?.base || []),...(plan?.acts || []).map(a=>a.title)]);
+    const manualActs=!auto && plan?.book?.acts?new Set(plan.book.acts.map(a=>a.title)):null;
     const switches={官途开启:s?.官途开启==='是',从军:s?.从军==='是',皇帝:s?.皇帝==='是',选择:!!s?.时空 && !!s?.主角};
     function enabled(row){
       const n=row.comment,flag=routes.get(n);
@@ -28,7 +31,10 @@ function installCareer({hostWindow,mvu,on,events,cleanup,shared,expose}) {
       if(flag)return !retiring && switches[flag];
       if(group && (originals.has(n) || !sharedEntry(n)))return false;
       if(!group && !retiring && plan?.book && frames.has(n))return true;
-      if(!group && !retiring && plan && auto && originals.has(n))return wanted.has(n);
+      if(!group && !retiring && plan && originals.has(n)){
+        if(!manualActs?.has(n))return wanted.has(n);
+        if(localActive)return localActive.has(n);
+      }
       return row.extra?.jinyongBeforeQunxia===true || !row.disable;
     }
     return {group,switches,enabled};
@@ -83,7 +89,7 @@ function installCareer({hostWindow,mvu,on,events,cleanup,shared,expose}) {
     const snap=read(),c=context();
     if(!snap || !av() || stopped || (suspended && !options.retiring)){if(!snap)visible(null);return Promise.resolve();}
     const s=options.state || snap.stat, plan=options.plan || currentPlan(s);
-    const auto=options.force || options.opening || shared.plot?.autoActive?.()!==false;
+    const auto=follows(snap,s,options.force || options.opening);
     const p=policy(s,plan,auto,options.retiring),legacy=chatBook();
     const key=JSON.stringify([snap.owner,snap.book,legacy,p.group,p.switches,auto,plan?.book?.name,plan?.acts?.map(a=>a.title),!!options.retiring]);
     const start=phase(snap.stat);
@@ -125,6 +131,7 @@ function installCareer({hostWindow,mvu,on,events,cleanup,shared,expose}) {
           finally{writing='';}
         }
         guard();await retireLegacy(c,snap,legacy,guard);guard();
+        if(plan)appliedStory=options.retiring?'':storyKey(snap,s);
         lastKey=chatBook()===legacy?key:'';visible(snap,p.switches);
         return lastReport={known,active};
       };
@@ -136,7 +143,8 @@ function installCareer({hostWindow,mvu,on,events,cleanup,shared,expose}) {
   function scan(lore){
     const snap=read();
     if(stopped || suspended || !snap || !lore?.chatLore || !snap.book)return;
-    const s=snap.stat,p=policy(s,currentPlan(s),shared.plot?.autoActive?.()!==false);
+    const s=snap.stat,auto=follows(snap,s,false);
+    const p=policy(s,currentPlan(s),auto,false,auto?null:new Set(lastReport?.active));
     const arrays=[lore.characterLore,lore.globalLore,lore.chatLore,lore.personaLore].filter(Array.isArray);
     if(!arrays.some(rows=>rows.some(r=>r.world===snap.book && r.comment==='金庸武学体系')))return;
     for(const rows of arrays)for(let i=rows.length-1;i>=0;i--){
@@ -165,7 +173,7 @@ function installCareer({hostWindow,mvu,on,events,cleanup,shared,expose}) {
   const watch=api=>{if(!stopped && api?.events){on(api.events.VARIABLE_INITIALIZED,later);on(api.events.VARIABLE_UPDATE_ENDED,later);}};
   if(mvu || typeof Mvu!=='undefined')watch(mvu || Mvu);
   else if(typeof waitGlobalInitialized==='function')void waitGlobalInitialized('Mvu').then(()=>watch(Mvu)).catch(()=>{});
-  const focus=()=>{lastKey='';later();};hostWindow?.addEventListener?.('focus',focus);
+  const focus=()=>{lastKey='';appliedStory='';later();};hostWindow?.addEventListener?.('focus',focus);
   const poll=hostWindow?.setInterval?.(trigger,850);
   cleanup.push(()=>{stopped=true;clearTimeout(timer);hostWindow?.clearInterval?.(poll);hostWindow?.removeEventListener?.('focus',focus);visible(null);});
   return trigger();
