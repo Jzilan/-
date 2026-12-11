@@ -438,8 +438,10 @@ function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoot
     update('installing',{note:'正在准备更新文件…'});
     const contents=await loadContents(before,release);
     // 回第一批只撤回其后的脚本，保留已更新的原作世界书和各聊天资料。
-    if(rollback && previousBookEdition(before))release={...release,world:{...release.world,version:previousBookEdition(before)}};
+    if(rollback && previousBookEdition(before)!==release.world.version && previousBookEdition(before))release={...release,world:{name:release.world.name,version:previousBookEdition(before)}};
     const world=await syncWorld(before,release);
+    const primary=rollback?hostWindow.__jinyongFifteenScripts?.primaryBook:null;
+    await primary?.suspend();
     const selection=preview?{version:release.version,sha256:release.sha256}:null;
     const publicVersion=preview?(cardEdition(before) || release.version):release.version;
     try {
@@ -450,7 +452,7 @@ function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoot
       if(cardEdition(disk)!==publicVersion || !sameUpdateField(installedPreview(disk),selection) ||
          disk?.extensions?.jinyong_release?.product!==JY_UPDATE_PRODUCT || (await metadata(disk,release,true)).length) {
         if(cardEdition(disk)===cardEdition(before) && sameUpdateField(installedPreview(disk),installedPreview(before))) await world.undo?.();
-        throw error;
+        await primary?.resume();throw error;
       }
     }
     currentVersion=release.version;needsRefresh=true;

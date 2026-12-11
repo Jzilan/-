@@ -1,7 +1,7 @@
 {
   "format": 1,
   "product": "jinyong-jianghu",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "notes": [],
   "scripts": [
     {
@@ -53,7 +53,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "6b29126311276e05a2fa555b96c5bd4f88c2b4e6892e3bcaa5e32e2e08f5a2e8"
+      "sha256": "429d9ae359161c26fbc330307348f0833ad6f4dabf7880f17d7db56fbeb1a483"
     },
     {
       "type": "script",
@@ -70,7 +70,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "4931104b40855908bb2c52bd16f3cd95e694f449e4c37d4d01797427e0800385"
+      "sha256": "ad8ea16eee7388ee734d9047c26f66f8fca24f1c67dfd59a296508fe0f55a1e3"
     },
     {
       "type": "script",
@@ -155,7 +155,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "089c468bfd9986e1c51179e7a653adc9dd519c43c75b1a7ffb9d547a7039ffbf"
+      "sha256": "9ecd1b792b55c9b64441136211ed4e49526647f172e2423caf5ed24e5eddbd76"
     },
     {
       "type": "script",
@@ -206,7 +206,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "7ec67a161ca05e78ce36cd2d6896f38d00684e22d0f598feb981459dea86ba7a"
+      "sha256": "be838bac4db86c06592e76285ad7b81fecf8b628908ff35907a55170e7c0c654"
     },
     {
       "type": "script",
@@ -223,7 +223,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "1d0b86ad32057191dbf2b4454f323d37f652d9e44ea4dd6769d323ee2b65abf1"
+      "sha256": "f943a8aade59799caa67dcb6b351174d47ef8976458b0f650c74c4b84c6650c2"
     }
   ],
   "regexes": [
@@ -281,15 +281,15 @@
   ],
   "world": {
     "name": "金庸十五部 MVU",
-    "version": "1.3.2",
-    "count": 1978,
-    "sha256": "1ab4f702605a648e7f8885f03886535c451dfc65821828a0e1660801eee61a83"
+    "version": "0.4.2",
+    "count": 1983,
+    "sha256": "054de59aeb5b6119d3c24511dcd3c01abf24b49c8af11d843e62a37850fa00c8"
   },
   "qunxia": {
-    "name": "金庸群侠·第二批 v1.4.1",
-    "version": "1.4.1",
-    "count": 1764,
-    "sha256": "b863efcd249ea2ba5f3eb4636d01058f5d3d811099ae7281dffd327dc5f238ec",
+    "name": "金庸群侠·第二批 v1.4.2",
+    "version": "1.4.2",
+    "count": 1765,
+    "sha256": "7fe41d21d3633de25045202bbe332e912673d272632c7c63c78f576d1761e1e6",
     "path": "qunxia/manifest.json"
   }
 }

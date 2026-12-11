@@ -1,7 +1,7 @@
 {
-  "name": "金庸群侠·第二批 v1.4.1",
-  "version": "1.4.1",
-  "count": 1764,
+  "name": "金庸群侠·第二批 v1.4.2",
+  "version": "1.4.2",
+  "count": 1765,
   "parts": [
     {
       "file": "part-01.json",
@@ -25,8 +25,8 @@
     },
     {
       "file": "part-05.json",
-      "count": 387,
-      "sha256": "8491c6044e5413db73fbea2780195edb10182f96fc5c8d16980c786a29567602"
+      "count": 388,
+      "sha256": "34b496aa148377e65157ee41d934c08b7011a00e9d8b735fb67cac6a521b5515"
     }
   ]
 }

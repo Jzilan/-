@@ -1026,6 +1026,26 @@ function createPlotController({books,readState,hostWindow,storyFormat,worldRevis
       guard?.();
       const plan=preview(state ?? readState());
       const bookName=currentPlotWorldbook();
+      let primary=hostWindow?.__jinyongFifteenScripts?.primaryBook;
+      if(bookName && hostWindow?.SillyTavern?.getContext?.()?.saveWorldInfo && !primary?.available()){
+        if(!strict)return report;
+        for(let i=0;i<30 && !primary?.available();i++){
+          await new Promise(r=>setTimeout(r,100));guard?.();
+          primary=hostWindow?.__jinyongFifteenScripts?.primaryBook;
+        }
+        if(!primary?.available())throw Error('主世界书尚未就绪，请稍后再试。');
+      }
+      if(bookName && primary?.available()){
+        const written=await primary.sync({state:state ?? readState(),plan,force,opening,guard});
+        guard?.();
+        const group=(state ?? readState())?.时空?.模式==='金庸群侠';
+        const desired=[...plan.acts.map(a=>a.title),...plan.base];
+        report={plan,bookName,enabled:group?plan.acts.map(a=>a.title):(written?.active || []).filter(n=>actNames.has(n)),
+          missing:group || !written?[]:desired.filter(n=>!written.known.has(n))};
+        const key=plan.anchor?.key || null;
+        if(!group && prefs.notice && anchorKey && key && key!==anchorKey)announce(plan.anchor.title);
+        anchorKey=key;paintReport();return report;
+      }
       const needsHost=bookName && typeof getWorldbook==='function' && typeof updateWorldbookWith==='function';
       if (!needsHost) {
         const note=bookName?'当前酒馆无法切换剧情幕，可稍后在手札的原作页重试。':
@@ -1043,15 +1063,14 @@ function createPlotController({books,readState,hostWindow,storyFormat,worldRevis
         return report;
       }
       const wantActs=new Set(plan.acts.map(a=>a.title)), wantBase=new Set(plan.base);
-      const byRequest=!!hostWindow?.__jinyongFifteenScripts?.qunxia;
       const group=state?.时空?.模式==='金庸群侠' || (!state && readState()?.时空?.模式==='金庸群侠');
-      const canWritePlot=!group && !byRequest && (force || opening || (prefs.auto && !generating));
+      const canWritePlot=!group && (force || opening || (prefs.auto && !generating));
       const canWriteBase=force || opening || !generating;
       const edits=new Map();
       for (const e of rows) {
         const title=entryTitle(e);
         const desired=canWritePlot && actNames.has(title)?wantActs.has(title)
-          :!group && !byRequest && canWriteBase && baseNames.has(title)?wantBase.has(title):e.enabled;
+          :!group && canWriteBase && baseNames.has(title)?wantBase.has(title):e.enabled;
         if (desired!==e.enabled) edits.set(title,{before:e.enabled,after:desired});
       }
       const hasTitle=(records,title)=>records.some(e=>entryTitle(e)===title);
@@ -1080,7 +1099,7 @@ function createPlotController({books,readState,hostWindow,storyFormat,worldRevis
       const known=new Set(rows.map(entryTitle));
       report={
         plan,bookName,undo,
-        enabled:byRequest || group?[...wantActs]:rows.filter(e=>e.enabled && actNames.has(entryTitle(e))).map(entryTitle),
+        enabled:group?[...wantActs]:rows.filter(e=>e.enabled && actNames.has(entryTitle(e))).map(entryTitle),
         missing:group?[]:[...wantActs,...wantBase].filter(title=>!known.has(title)),
       };
       const nextKey=plan.anchor?.key || null;
