@@ -1,7 +1,7 @@
 {
   "format": 1,
   "product": "jinyong-jianghu",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "notes": [],
   "scripts": [
     {
@@ -155,7 +155,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "859581e79b2902e031394d07b18bd4ef6a8c435d02a2041f3fbf8319afde912c"
+      "sha256": "e5b7824e40b4ef3e169d31bafa17955b7d4c13ffb8b4c14eb913bfa00b887a30"
     },
     {
       "type": "script",
@@ -206,7 +206,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "be838bac4db86c06592e76285ad7b81fecf8b628908ff35907a55170e7c0c654"
+      "sha256": "d89cd84c340c94ce531b7b6be86628d29cc51fe76dcb074022f25086d26c45c7"
     },
     {
       "type": "script",

@@ -279,7 +279,11 @@ function installQunxia({hostWindow,latest,writeFloor,shared,expose,events,cleanu
       const entry={...row,world:installedName,disable:false,constant:true,content,key:[],keysecondary:[],excludeRecursion:true,preventRecursion:true};
       active.set(row.uid,entry);lore.chatLore.push(entry);
     };
-    for(const t of ['诸国形势','行旅与见闻','正文格式']){
+    const context=ctx(),primary=context?.characters?.[context.characterId]?.data?.extensions?.world;
+    const hasFormat=primary && lists.some(rows=>rows.some(row=>row.world===primary && row.comment==='格式' && !row.disable));
+    const titles=['诸国形势','行旅与见闻'];
+    if(!hasFormat)titles.push('正文格式');
+    for(const t of titles){
       const row=library.index.get('金庸群侠-天下-'+t);
       add(row,t==='行旅与见闻' && row?row.content+'\n当局行踪：'+JSON.stringify({国家:s.群侠.国家,线路:s.群侠.线路,当前:s.原作指导.当前事件,最近证词:Object.entries(s.群侠.证词).slice(-8),近期结案:Object.entries(s.群侠.结案).slice(-6)}):row?.content);
     }

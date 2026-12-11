@@ -29,6 +29,7 @@ function installCareer({hostWindow,mvu,on,events,cleanup,shared,expose}) {
       const n=row.comment,flag=routes.get(n);
       if(marked(row))return false;
       if(flag)return !retiring && switches[flag];
+      if(group && n==='格式')return true;
       if(group && (originals.has(n) || !sharedEntry(n)))return false;
       if(!group && !retiring && plan?.book && frames.has(n))return true;
       if(!group && !retiring && plan && originals.has(n)){
@@ -119,7 +120,7 @@ function installCareer({hostWindow,mvu,on,events,cleanup,shared,expose}) {
         for(const row of Object.values(data.entries)){
           const n=row.comment;known.add(n);
           const enabled=p.enabled(row);
-          const remember=p.group && !marked(row) && !routes.has(n) && (originals.has(n) || !sharedEntry(n)) && !row.disable;
+          const remember=p.group && !enabled && !marked(row) && !routes.has(n) && !row.disable;
           if(remember){row.extra={...row.extra,jinyongBeforeQunxia:true};changed.set(row.uid,row);}
           else if(!p.group && row.extra?.jinyongBeforeQunxia){delete row.extra.jinyongBeforeQunxia;changed.set(row.uid,row);}
           if(Boolean(row.disable)===enabled){row.disable=!enabled;changed.set(row.uid,row);}
