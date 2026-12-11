@@ -1,7 +1,7 @@
 {
   "format": 1,
   "product": "jinyong-jianghu",
-  "version": "1.4.4",
+  "version": "1.4.0",
   "notes": [],
   "scripts": [
     {
@@ -53,7 +53,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "429d9ae359161c26fbc330307348f0833ad6f4dabf7880f17d7db56fbeb1a483"
+      "sha256": "23f3d1e59205a1ff64c85277a40e0be53b7d6abdb822ead49b7f361ae3e3b146"
     },
     {
       "type": "script",
@@ -194,23 +194,6 @@
     {
       "type": "script",
       "enabled": true,
-      "name": "金庸群侠·同世",
-      "id": "eacd1335-0314-572d-a9e2-ea0096be0a8b",
-      "info": "",
-      "button": {
-        "enabled": false,
-        "buttons": []
-      },
-      "data": {},
-      "export_with": {
-        "data": true,
-        "button": true
-      },
-      "sha256": "d89cd84c340c94ce531b7b6be86628d29cc51fe76dcb074022f25086d26c45c7"
-    },
-    {
-      "type": "script",
-      "enabled": true,
       "name": "金庸版本更新",
       "id": "6fc6336e-39c2-5c0c-bf44-0f813ffe19df",
       "info": "",
@@ -284,12 +267,5 @@
     "version": "0.4.2",
     "count": 1983,
     "sha256": "054de59aeb5b6119d3c24511dcd3c01abf24b49c8af11d843e62a37850fa00c8"
-  },
-  "qunxia": {
-    "name": "金庸群侠·第二批 v1.4.2",
-    "version": "1.4.2",
-    "count": 1765,
-    "sha256": "7fe41d21d3633de25045202bbe332e912673d272632c7c63c78f576d1761e1e6",
-    "path": "qunxia/manifest.json"
   }
 }
