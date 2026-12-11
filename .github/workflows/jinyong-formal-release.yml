@@ -1,0 +1,38 @@
+name: 金庸江湖正式版定时发布
+
+on:
+  schedule:
+    - cron: '22,32,52 18 12 12 *'
+      timezone: 'Asia/Shanghai'
+    - cron: '32 19 12 12 *'
+      timezone: 'Asia/Shanghai'
+    - cron: '16,26,46 16 19 12 *'
+      timezone: 'Asia/Shanghai'
+    - cron: '26 17 19 12 *'
+      timezone: 'Asia/Shanghai'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 发布已到时间的版本
+        type: boolean
+        default: false
+
+concurrency:
+  group: jinyong-formal-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: refs/heads/main
+      - name: 核验发行包并按排期发布
+        env:
+          JINYONG_PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
+        run: python3 .github/jinyong/publish.py

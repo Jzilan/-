@@ -1,0 +1,20 @@
+[
+  {
+    "version": "1.4.0",
+    "previous": "1.3.2",
+    "release_at": "2026-12-12T18:22:00+08:00",
+    "candidate": "jinyong-ready/v1.4.0",
+    "commit": "ffa4e885c24bbb92cdcb9d0fcfefe5fb3fe384a3",
+    "manifest_sha256": "b78d1a49ba51001e50f1656485b49ab2fe111592bf9641d3c4c59f5f1c048969",
+    "group": false
+  },
+  {
+    "version": "1.5.0",
+    "previous": "1.4.0",
+    "release_at": "2026-12-19T16:16:00+08:00",
+    "candidate": "jinyong-ready/v1.5.0",
+    "commit": "dd6a63697ecaf019c04c95c0aaed6ab1503e9e15",
+    "manifest_sha256": "d2f1a1a0489b697c5ac28a6db71c894ba58c665a443af051c195c3e54536fd4a",
+    "group": true
+  }
+]
