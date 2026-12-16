@@ -1,10 +1,10 @@
 {
   "format": 1,
   "product": "jinyong-jianghu",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "notes": [
-    "金庸群侠开放诸国游历、十一条剧情入口与自由开局。",
-    "奇遇、顿悟、突破和跳时修炼可按实际所得一次跨档。"
+    "选中金庸群侠时自动为当前聊天绑定并开启群侠世界书。切回原作或另开聊天时恢复各自的世界书。",
+    "群侠世界书统一插入角色定义后，人物档案按当期年龄和经历记述。"
   ],
   "scripts": [
     {
@@ -39,7 +39,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "a7a5e78cdfda6dd9364085d3cd4e6c793dc630bc922f5a9f9e4010f1cc4f184f"
+      "sha256": "37c05332e04812b53664fedf46a95722139aeb6f92b7be9565271bb459e0efc5"
     },
     {
       "type": "script",
@@ -56,7 +56,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "fb19c5332aaf2caf5d7fc517bed05aecdce2457730cb0332ed6fd94e89bdf86d"
+      "sha256": "ec86ef2d0384c3b8971704f9d1dadd322f71774494733b2a3b43b249cd702c50"
     },
     {
       "type": "script",
@@ -73,7 +73,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "0aad40b166eeb19b37ebc86faee262f8ca5e3366b394eda173eba0f2474c4f53"
+      "sha256": "646ae634ad187855d6db3d23998c4be18c15a50658d39549c9824416e14745bc"
     },
     {
       "type": "script",
@@ -209,7 +209,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "9fdd64190208694e48347b00f2759edb27fd857523ec3c818b6a8d575b7f1766"
+      "sha256": "2ac40b24cd492f02362642562d1fe5872328177de7751c75f4092cd4c16f336b"
     },
     {
       "type": "script",
@@ -289,10 +289,10 @@
     "sha256": "af8a0689db5139dcb52af37fd9bb04c10126ed3461af687795a717ecd7f59b08"
   },
   "qunxia": {
-    "name": "金庸群侠·第二批 v1.5.0",
-    "version": "1.5.0",
+    "name": "金庸群侠·第二批 v1.5.1",
+    "version": "1.5.1",
     "count": 1765,
-    "sha256": "518f02547fc5a86c87992c9eeb1fd24f779036d1db0195944f593e8dc31ddd01",
+    "sha256": "8802e19298e692be6ba8f7a488b7987fa7684f7438b946ee79d56ef8043c4d25",
     "path": "qunxia/manifest.json"
   }
 }

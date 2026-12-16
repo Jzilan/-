@@ -1,32 +1,32 @@
 {
-  "name": "金庸群侠·第二批 v1.5.0",
-  "version": "1.5.0",
+  "name": "金庸群侠·第二批 v1.5.1",
+  "version": "1.5.1",
   "count": 1765,
   "parts": [
     {
       "file": "part-01.json",
       "count": 190,
-      "sha256": "26a730a3ecddcdb8f77964fa798c33d5a82d5124df108c46022907a5d162a8c6"
+      "sha256": "d75f9761dcfd4afb3b28cd08299ae3ed70beaf29640507cd5ba001aa82f976cc"
     },
     {
       "file": "part-02.json",
       "count": 222,
-      "sha256": "2b8f8aff665d24ecb45d51e174b56c2ef20c2a69f2ed15ffc8b2852f219698e7"
+      "sha256": "b20597ab074f856c4de3829e66380f845dab66192b3ef0ec3f08b13454e9c069"
     },
     {
       "file": "part-03.json",
       "count": 234,
-      "sha256": "e3ad556acde18a7fc1f3a096501f63fb643f137d2b79d1024bd641b9baedcf83"
+      "sha256": "c129a1b0f1c544aaaa3468c5f547efecd0c578ed16f79dcffcea4251dd322501"
     },
     {
       "file": "part-04.json",
-      "count": 731,
-      "sha256": "dcc32aaed44dcffd24cd0a059cf29dfcdd2829871f236e98e80fd9024b6d401a"
+      "count": 755,
+      "sha256": "9b1e431af205fa44b792f43a4f809748aba057ae6ed2b6c4bd8a68fe8a2d7cd7"
     },
     {
       "file": "part-05.json",
-      "count": 388,
-      "sha256": "4e341395be416a59d5cca7d07e8f31358cb763e2923a457a5511219e1ed7478a"
+      "count": 364,
+      "sha256": "d1e9a0dfe90f7a9bc9d1921150bc2ecd2ecb5a2d5ed815ddbace5d2f4de8b4a7"
     }
   ]
 }
