@@ -6,10 +6,6 @@ on:
       timezone: 'Asia/Shanghai'
     - cron: '32 19 12 12 *'
       timezone: 'Asia/Shanghai'
-    - cron: '16,26,46 16 19 12 *'
-      timezone: 'Asia/Shanghai'
-    - cron: '26 17 19 12 *'
-      timezone: 'Asia/Shanghai'
   workflow_dispatch:
     inputs:
       publish:

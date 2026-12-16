@@ -1,12 +1,12 @@
 {
   "name": "金庸十五部 MVU",
-  "version": "0.4.2",
+  "version": "1.5.0",
   "count": 1983,
   "parts": [
     {
       "file": "part-01.json",
       "count": 96,
-      "sha256": "5c14f026f4ea76652abed204b11afba138f40ca453cceb7dc2a0ecf8b11b5897"
+      "sha256": "42940d40f69e8ee0be2c56090b28118a21622073d0a50d87dfcfdb9608de3067"
     },
     {
       "file": "part-02.json",
@@ -71,7 +71,7 @@
     {
       "file": "part-14.json",
       "count": 144,
-      "sha256": "48b488a88fd4daf3973be24da74a6f54f6220ff0a8a4e114d13d4b8b5ddf810e"
+      "sha256": "191cdcf50a9b1f04ec0b1ccf1d490b841a9fc010e497a40fdee9f111454b017d"
     }
   ]
 }

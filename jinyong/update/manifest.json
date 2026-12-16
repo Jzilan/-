@@ -1,8 +1,11 @@
 {
   "format": 1,
   "product": "jinyong-jianghu",
-  "version": "1.4.0",
-  "notes": [],
+  "version": "1.5.0",
+  "notes": [
+    "金庸群侠开放诸国游历、十一条剧情入口与自由开局。",
+    "奇遇、顿悟、突破和跳时修炼可按实际所得一次跨档。"
+  ],
   "scripts": [
     {
       "type": "script",
@@ -36,7 +39,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "ef2eb37d9f7ab97989b5cf97cbbea18570a60e65e1142984471f767789a3ef64"
+      "sha256": "a7a5e78cdfda6dd9364085d3cd4e6c793dc630bc922f5a9f9e4010f1cc4f184f"
     },
     {
       "type": "script",
@@ -53,7 +56,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "23f3d1e59205a1ff64c85277a40e0be53b7d6abdb822ead49b7f361ae3e3b146"
+      "sha256": "fb19c5332aaf2caf5d7fc517bed05aecdce2457730cb0332ed6fd94e89bdf86d"
     },
     {
       "type": "script",
@@ -70,7 +73,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "ad8ea16eee7388ee734d9047c26f66f8fca24f1c67dfd59a296508fe0f55a1e3"
+      "sha256": "0aad40b166eeb19b37ebc86faee262f8ca5e3366b394eda173eba0f2474c4f53"
     },
     {
       "type": "script",
@@ -155,7 +158,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "e5b7824e40b4ef3e169d31bafa17955b7d4c13ffb8b4c14eb913bfa00b887a30"
+      "sha256": "446418647323e877beb9d74f3347ca401cd3609e13e260a0b27169a236bd69b3"
     },
     {
       "type": "script",
@@ -194,6 +197,23 @@
     {
       "type": "script",
       "enabled": true,
+      "name": "金庸群侠·同世",
+      "id": "eacd1335-0314-572d-a9e2-ea0096be0a8b",
+      "info": "",
+      "button": {
+        "enabled": false,
+        "buttons": []
+      },
+      "data": {},
+      "export_with": {
+        "data": true,
+        "button": true
+      },
+      "sha256": "9fdd64190208694e48347b00f2759edb27fd857523ec3c818b6a8d575b7f1766"
+    },
+    {
+      "type": "script",
+      "enabled": true,
       "name": "金庸版本更新",
       "id": "6fc6336e-39c2-5c0c-bf44-0f813ffe19df",
       "info": "",
@@ -206,7 +226,7 @@
         "data": true,
         "button": true
       },
-      "sha256": "f943a8aade59799caa67dcb6b351174d47ef8976458b0f650c74c4b84c6650c2"
+      "sha256": "e34b19f5db43abf3c17c5ae44fdd57e6d6464b7e8dc72dfcdec153e23df04a2e"
     }
   ],
   "regexes": [
@@ -264,8 +284,15 @@
   ],
   "world": {
     "name": "金庸十五部 MVU",
-    "version": "0.4.2",
+    "version": "1.5.0",
     "count": 1983,
-    "sha256": "054de59aeb5b6119d3c24511dcd3c01abf24b49c8af11d843e62a37850fa00c8"
+    "sha256": "af8a0689db5139dcb52af37fd9bb04c10126ed3461af687795a717ecd7f59b08"
+  },
+  "qunxia": {
+    "name": "金庸群侠·第二批 v1.5.0",
+    "version": "1.5.0",
+    "count": 1765,
+    "sha256": "518f02547fc5a86c87992c9eeb1fd24f779036d1db0195944f593e8dc31ddd01",
+    "path": "qunxia/manifest.json"
   }
 }

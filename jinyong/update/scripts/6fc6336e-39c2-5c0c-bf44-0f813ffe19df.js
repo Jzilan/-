@@ -515,7 +515,7 @@ function createJinyongUpdater({hostWindow,context,listBooks,rootsFor=jinyongRoot
 }
 
 
-function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,expose}) {
+function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,expose}, {showPreviewEntry=true}={}) {
   const doc=hostWindow?.document;
   if(!doc?.body) return;
   const context=()=>hostWindow.SillyTavern?.getContext?.();
@@ -701,7 +701,7 @@ function installCardUpdater({hostWindow,chatSurface,events,on,cleanup,shared,exp
     const main=d?.getElementById(status?'page':'main');
     if(!main || main===record.main) return;
     record.observer?.disconnect();record.unmountGift?.();record.main=main;
-    if (status) record.unmountGift=mountGift(d);
+    if (status && showPreviewEntry) record.unmountGift=mountGift(d);
     function render() {
       if(status) {
         if(main.dataset.current==='设置') entry(main.querySelector('.page-stack'),'settings',frame);
@@ -824,4 +824,4 @@ function reviseWorldPassages(content, passages) {
 }
 
 
-runJinyongScript('金庸版本更新',installCardUpdater,false);
+runJinyongScript('金庸版本更新',env=>installCardUpdater(env,{showPreviewEntry:false}),false);

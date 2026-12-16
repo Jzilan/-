@@ -579,7 +579,7 @@ function refreshSavedRanks(raw) {
 function initial() {
   return normalize({ 主角: { 姓名:'{{user}}', 武功:{气血:0} }, 脚本提醒:[OPENING_HP_PENDING] });
 }
-function validateTraining(person, before, label, notices, { pendingHp=false, settingInitialQi=false }={}) {
+function validateTraining(person, before, label, notices, { isReal, trainedDuringSkip, pendingHp=false, settingInitialQi=false }) {
   let changed = false;
   for (const key of DIMS) {
     const now = person.武功.六维武学评级[key];
@@ -592,9 +592,12 @@ function validateTraining(person, before, label, notices, { pendingHp=false, set
     }
     if (now.升阶依据 === OPENING_RATING_PENDING) now.升阶依据 = '';
     const delta = rank(was.评级) - rank(now.评级);
-    if (delta > 1 || (delta > 0 && (!now.升阶依据 || now.升阶依据 === was.升阶依据))) {
+    const newEvidence = now.升阶依据 && now.升阶依据 !== was.升阶依据;
+    const leapKind = /^(奇遇|顿悟|突破|修炼跳时)\s*[：:｜|]\s*\S/u.exec(now.升阶依据)?.[1];
+    const canLeap = leapKind && (leapKind !== '修炼跳时' || trainedDuringSkip);
+    if (delta > 0 && (!isReal || !newEvidence || (delta > 1 && !canLeap))) {
       person.武功.六维武学评级[key] = was;
-      notices.push(`${label}的${key}保留原评级，升一小档须提交新的实际突破依据。`);
+      notices.push(`${label}的${key}保留原评级。日常实练每楼可升一小档，跨档需写明已发生的奇遇、顿悟、突破或跳时修炼成果。`);
       changed = true;
     } else if (delta === 0 && now.升阶依据 !== was.升阶依据) {
       now.升阶依据 = was.升阶依据;
@@ -812,13 +815,19 @@ function transition(raw, rawPrior, books = {}, openingPoint) {
     if (old.选定部目 !== t.选定部目) t.选定部目 = old.选定部目;
     notes.push('外界日期保留在本轮开始处。回忆、转述和幻觉写进场景日期。');
   }
+  const startDay = dateDay(old.外界日期), endDay = dateDay(t.外界日期);
+  const training = {
+    isReal: t.时层 === '实际历史',
+    trainedDuringSkip: startDay !== null && endDay !== null && endDay > startDay
+      && !!t.跳时总结 && t.跳时总结 !== old.跳时总结,
+  };
   if (!first) {
     s.主角.来历 = prior.主角.来历;
     s.主角.原作身份 = prior.主角.原作身份;
-    validateTraining(s.主角, prior.主角, s.主角.姓名 || '主角', notes, { pendingHp, settingInitialQi:waitingQi });
+    validateTraining(s.主角, prior.主角, s.主角.姓名 || '主角', notes, { ...training, pendingHp, settingInitialQi:waitingQi });
   }
   for (const [name, oldNpc] of Object.entries(prior.人物)) {
-    if (Object.hasOwn(s.人物,name)) validateTraining(s.人物[name],oldNpc,name,notes);
+    if (Object.hasOwn(s.人物,name)) validateTraining(s.人物[name],oldNpc,name,notes,training);
     else if (!s.人物归档[name]?.结局) s.人物 = { ...s.人物,[name]:oldNpc };
   }
   for (const [name, entry] of Object.entries(prior.人物归档)) {
